@@ -1,0 +1,1069 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Three-ink curve builder</title>
+<meta name="claude:search" content="A browser tool that builds QuadToneRIP curves for digital negatives, splitting black, light black and light light black ink on an Epson printer. You print a calibration target, load a scan of the print, and it measures the patches, builds a .quad curve and linearizes it from a check strip. Similar to QuadToneProfiler for alternative photographic processes such as carbon transfer.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1513);--ink:light-dark(#14201d,#e8efec);--mute:light-dark(#5b6b66,#9aaba5);--line:light-dark(#dfe6e3,#25332f);--card:light-dark(#f5f8f7,#15201d);--green:#00463c;--lime:#e6f5c8;--coral:#ff6f59;--acc:light-dark(#00463c,#bfe89a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;line-height:1.1;margin:0}
+button,.btn{font:600 15px Inter,sans-serif;min-height:44px;padding:0 18px;border-radius:8px;border:1px solid var(--acc);background:var(--acc);color:light-dark(#fff,#0e1513);cursor:pointer}
+button.ghost{background:transparent;color:var(--acc)}button:disabled{opacity:.4;cursor:not-allowed}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+input,select{font:16px Inter,sans-serif;min-height:44px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+canvas{display:block;width:100%}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--green);color:#fff;padding:28px 0 22px}
+header h1{font-size:clamp(32px,5vw,48px)}
+header p{margin:8px 0 0;color:var(--lime);max-width:68ch}
+.steps{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+.steps a{color:#fff;text-decoration:none;border:1px solid #ffffff55;border-radius:999px;padding:6px 14px;font-size:14px}
+.steps a.done{background:var(--lime);color:var(--green);border-color:var(--lime)}
+</style>
+<header><div class="wrap">
+<h1>Three-ink curve builder</h1>
+<p>Builds a QuadToneRIP .quad for K, LK and LLK from scans of your own prints: calibration target, ink split, then linearization from a 21-step check strip.</p>
+<p id="instRow" hidden style="margin-top:14px"><button id="inst" style="background:var(--lime);color:var(--green);border-color:var(--lime)">Install as a Mac app</button></p>
+<nav class="steps" id="steps"><a href="#s1">1 Print target</a><a href="#s2">2 Read calibration</a><a href="#s3">3 Build curve</a><a href="#s4">4 Linearize</a><a href="#s5">5 Tissue profile</a><a href="#s6">6 Make negatives</a></nav>
+</div></header>
+
+<style>
+section{border-bottom:1px solid var(--line);padding:32px 0}
+section h2{font-size:28px;margin-bottom:6px}
+.lead{color:var(--mute);max-width:70ch;margin:0 0 18px}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:20px;margin-top:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.card h3{font-size:17px;margin-bottom:8px}
+ol.how{margin:0;padding-left:20px;max-width:75ch}ol.how li{margin:4px 0}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mute)}
+.status{font-size:15px;margin-top:12px;min-height:1.5em}
+.status.err{color:var(--coral);font-weight:600}
+.warn{border-left:4px solid var(--coral);padding:8px 12px;background:light-dark(#fff1ee,#2a1a17);margin:10px 0;border-radius:0 8px 8px 0}
+.figs{display:flex;flex-wrap:wrap;gap:12px 28px;margin:12px 0}
+.figs div{font-size:14px;color:var(--mute)}.figs b{display:block;font:700 26px "Inter Tight",sans-serif;color:var(--ink)}
+textarea{width:100%;height:120px;font:12px ui-monospace,monospace;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px}
+.drop{border:2px dashed var(--line);border-radius:12px;padding:18px;text-align:center;color:var(--mute)}
+.drop.on{border-color:var(--acc);color:var(--acc)}
+table{border-collapse:collapse;font-size:14px;width:100%}td,th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left}
+.scroll{overflow-x:auto}
+small{color:var(--mute)}
+</style>
+
+<section id="s0"><div class="wrap">
+<div class="row">
+<label class="f">Printer channel order (from your QuadToneRIP 3880 .quad)
+<input id="chan" value="K,C,M,Y,LC,LM,LK,LLK" size="34"></label>
+<label class="f">Read it from a .quad
+<input type="file" id="tpl" accept=".quad,.txt"></label>
+<label class="f">Ink ceiling for all curves (%)
+<input type="number" id="ceil" value="100" min="20" max="100" step="5"></label>
+</div>
+<p class="status" id="chanStatus"><small>Load any 3880 .quad from your QuadToneRIP folder so the channel order is exactly your version's. The ceiling scales every curve; lower it only if the full-ink patches pool or stay wet on the film.</small></p>
+</div></section>
+
+<section id="s1"><div class="wrap">
+<h2>1 · Print the calibration target</h2>
+<p class="lead">One film, one tissue. A black ramp, plus light black and light light black ramps printed over six black bases so the light inks land where the tissue responds. Frame lines and squares print at full black so the strips can be found in the scan.</p>
+<div class="grid2">
+<div class="card"><h3>Print and expose</h3><ol class="how">
+<li>Unzip. Copy <b>Calib.quad</b> into QuadToneRIP's 3880 curve folder, next to the other 3880 .quad files, and restart Print-Tool.</li>
+<li>Print <b>Calib_target.tif</b> (16-bit, 8.2 × 7.9 in) with curve Calib, 100 % scale, no colour management, in normal mode (not Calibration Mode). Use the resolution, direction, film and mirroring you'll use for negatives.</li>
+<li>Check the film before using tissue: the bars and squares should be dense and dry, with no pooling.</li>
+<li>Expose with your usual taped border, 5:30, develop 2:30, then warm wash. Let it dry fully.</li>
+<li>Scan the whole print, including the tape border, at 300 to 600 dpi with your usual scan settings and auto adjustments off. Save as PNG, TIFF or high-quality JPEG.</li>
+</ol></div>
+<div class="card"><h3>Files</h3>
+<p><button id="dlCalib">Download calibration target (.zip)</button></p>
+<p class="status" id="calibDl"></p>
+<canvas id="cvTarget" aria-label="Preview of the calibration target"></canvas>
+<small>Preview: the film as printed (white = clear film).</small>
+</div></div>
+</div></section>
+
+<section id="s2"><div class="wrap">
+<h2>2 · Read the calibration scan</h2>
+<p class="lead">Drop the scan here. The strips are found automatically, whichever way the scan is mirrored or rotated, and the sizing veil is removed using the unexposed tape border as paper white. Click the tape border on the preview to set paper white by hand.</p>
+<div class="drop" id="drop2"><input type="file" id="scan2" accept="image/*,.tif,.tiff"> <div>or drop the scan file here</div></div>
+<p class="status" id="st2"></p>
+<div class="grid2">
+<div class="card"><h3>What was found</h3><canvas id="cvScan2" aria-label="Scan with the strips found"></canvas><small>Red boxes: strips found. Green: areas read. Click the tape border to set paper white.</small></div>
+<div class="card"><h3>Measured strips (veil removed)</h3><canvas id="cvMeas" data-h="420" aria-label="Measured strip curves"></canvas><small>Bold black: black ramp. Blue: light black, orange: light light black, darker = higher black base.</small></div>
+</div>
+</div></section>
+
+<section id="s3"><div class="wrap">
+<h2>3 · Build the curve</h2>
+<p class="lead">Fits each ink's density from the measurements (the light inks are read against the black ramp at several bases, with densities adding up), then splits the tones so LLK carries the print's shadows, LK the middle and K the highlights. Tones are placed so the predicted print is already close to even before linearization.</p>
+<div class="row">
+<label class="f">Curve name<input id="qname" value="Carbon_530"></label>
+<label class="f">Light-ink fill (%)<input type="number" id="pfill" value="90" min="40" max="100" step="5"></label>
+<label class="f">Light-ink tail (%)<input type="number" id="ptail" value="25" min="0" max="80" step="5"></label>
+<label class="f">Highlight margin (%)<input type="number" id="pmargin" value="8" min="0" max="30" step="1"></label>
+<label class="f">Light-ink limit (%)<input type="number" id="plimit" value="100" min="30" max="100" step="5"></label>
+<button id="btnBuild" disabled>Build</button>
+</div>
+<p class="status" id="st3"></p><div id="warn3"></div>
+<div class="figs" id="figs3"></div>
+<div class="grid2">
+<div class="card"><h3>Ink density, black at 100 % = 1</h3><canvas id="cvDens" data-h="340" aria-label="Ink density fit"></canvas><small>Points measured, lines fitted.</small></div>
+<div class="card"><h3>Curve</h3><canvas id="cvCurve" data-h="340" aria-label="Ink split curve"></canvas><small>Ink % against image input %, before linearization.</small></div>
+</div>
+<p class="row" style="margin-top:16px"><button id="dlBuild" disabled>Download curve + check target (.zip)</button></p>
+<p class="status" id="st3b"></p>
+</div></section>
+
+<section id="s4"><div class="wrap">
+<h2>4 · Linearize</h2>
+<p class="lead">Print <b>Check_target.tif</b> through the curve, expose and scan it the same way, and load the scan here. A corrected curve makes the print step evenly in L* from your tissue black to paper. Repeat with each new curve until the error is small, usually after one or two rounds.</p>
+<div class="row">
+<label class="f">Curve that printed the check strip
+<select id="selQ"></select></label>
+<label class="f">or load that .quad<input type="file" id="loadQ" accept=".quad,.txt"></label>
+</div>
+<div class="drop" id="drop4" style="margin-top:12px"><input type="file" id="scan4" accept="image/*,.tif,.tiff"> <div>Drop the check strip scan here</div></div>
+<p class="status" id="st4"></p>
+<div class="card" style="margin-top:12px"><canvas id="cvScan4" aria-label="Check strip scan with the strip found"></canvas><small>Click the tape border to set paper white by hand.</small></div>
+<div class="figs" id="figs4"></div>
+<div class="grid2">
+<div class="card"><h3>Check strip</h3><canvas id="cvLin" data-h="340" aria-label="Measured against target"></canvas><small>Dots measured, dashed target.</small></div>
+<div class="card"><h3>Corrected curve</h3><canvas id="cvLinQ" data-h="340" aria-label="Old and new curve"></canvas><small>Dotted: curve printed, solid: corrected.</small></div>
+</div>
+<p class="row" style="margin-top:16px"><button id="dlLin" disabled>Download corrected curve (.zip)</button></p>
+<p class="status" id="st4b"></p>
+<details style="margin-top:12px"><summary>Curve text (copy if downloads are unavailable)</summary><textarea id="qtext" readonly></textarea><button class="ghost" id="copyQ">Copy</button></details>
+<h3 style="margin-top:24px">Rounds</h3>
+<div class="scroll"><table id="hist"><thead><tr><th>Curve printed</th><th>Max error</th><th>Mean error</th><th>Black</th><th>Top</th><th>Corrected curve</th></tr></thead><tbody></tbody></table></div>
+</div></section>
+
+
+<section id="s5"><div class="wrap">
+<h2>5 · Tissue profile</h2>
+<p class="lead">Once the check strip is even, print the 101-step chart through the final curve and scan it the same way. That gives the exact print tone of every step, which the negative maker uses. Rebuild it whenever the tissue batch, exposure, development or paper sizing changes.</p>
+<div class="row"><button id="dlProf">Download 101-step chart (.tif)</button><label class="f">or load a saved profile (.csv)<input type="file" id="impProf" accept=".csv,.txt"></label></div>
+<p class="status" id="st5a"></p>
+<div class="drop" id="drop5" style="margin-top:12px"><input type="file" id="scan5" accept="image/*,.tif,.tiff"> <div>Drop the 101-step chart scan here</div></div>
+<p class="status" id="st5"></p>
+<div class="grid2">
+<div class="card"><h3>What was found</h3><canvas id="cvScan5" aria-label="Chart scan with strips found"></canvas><small>Click the tape border to set paper white by hand.</small></div>
+<div class="card"><h3>Profile: step → print L*</h3><canvas id="cvProf" data-h="340" aria-label="Tissue profile"></canvas><small>Dots measured (veil removed), line used. Dashed: perfectly even.</small></div>
+</div>
+<p class="row" style="margin-top:16px"><label class="f">Profile name<input id="pname" value="3880_530_profile"></label><button class="ghost" id="dlProfCsv" disabled>Download profile (.csv)</button></p>
+<p class="status" id="st5b"></p>
+</div></section>
+
+<section id="s6"><div class="wrap">
+<h2>6 · Make a negative</h2>
+<p class="lead">Built at final print size, 300 ppi. The image is split into a smooth base and fine detail. The base is mapped onto the tissue's range with the shadows eased into its black, and the detail is added back scaled by the local tone slope. The step map is then corrected for light spread under the film, and the print is simulated with paper shown as white.</p>
+<div class="drop" id="drop6"><input type="file" id="photo" accept="image/*,.tif,.tiff"> <div>Drop the photo here</div></div>
+<div class="row" style="margin-top:12px">
+<label class="f">Print width (in)<input type="number" id="pw_in" value="7.5" min="1" max="12" step="0.1"></label>
+<label class="f">Tone preset<select id="preset"><option value="8,16">Open scene (8 / 16)</option><option value="5,12">Dark subject (5 / 12)</option><option value="2,8">Near one-to-one (2 / 8)</option><option value="custom">Custom</option></select></label>
+<label class="f">Shadow 18<input type="number" id="s18" value="8" step="0.5"></label>
+<label class="f">Shadow 35<input type="number" id="s35" value="16" step="0.5"></label>
+<label class="f">Detail gain<input type="number" id="gain" value="1.4" min="0.5" max="3" step="0.1"></label>
+<label class="f">Light spread (mm)<input type="number" id="spread" value="0.16" min="0" max="0.6" step="0.01"></label>
+<label class="f">Mirror<select id="mirror"><option value="0">No (printer mirrors)</option><option value="1">Yes, mirror the file</option></select></label>
+<button id="btnNeg" disabled>Make negative</button>
+</div>
+<p class="status" id="st6"></p>
+<div style="height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin:6px 0 4px"><div id="bar" style="height:100%;width:0;background:var(--acc)"></div></div>
+<div class="grid2">
+<div class="card"><h3>Original</h3><canvas id="cvOrig" aria-label="Original"></canvas></div>
+<div class="card"><h3>Simulated print</h3><canvas id="cvSim" aria-label="Simulated print"></canvas></div>
+</div>
+<small>Click either picture to compare a 1:1 crop of that spot.</small>
+<div class="grid2"><div class="card"><h3>Original, 1:1</h3><canvas id="cvZo" aria-label="Original crop"></canvas></div><div class="card"><h3>Simulation, 1:1</h3><canvas id="cvZs" aria-label="Simulation crop"></canvas></div></div>
+<div id="warn6"></div>
+<h3 style="margin-top:20px">By tone</h3><div class="scroll"><table id="tTone"></table></div>
+<h3 style="margin-top:20px">By place</h3><div class="scroll"><table id="tPlace"></table></div>
+<p><small>Median and mean L*, original → simulation. Texture is the local variation at 0.24 mm (fine) and 0.95 mm (fold), with the share the print keeps. Detail finer than the light spread can't print in any carbon print.</small></p>
+<p class="row" style="margin-top:16px"><button id="dlNeg" disabled>Download negative (.tif)</button><button class="ghost" id="dlSim" disabled>Download simulation (.png)</button></p>
+<p class="status" id="st6b"></p>
+<div class="card" style="margin-top:12px"><h3>Printing the negative</h3><ol class="how">
+<li>Print the .tif through your final linearized curve in QuadToneRIP Print-Tool, 16-bit, 100 % scale (it's already at print size, 300 ppi), no colour management.</li>
+<li>Mirror exactly as you did for the calibration target and check strips.</li>
+<li>Expose and develop exactly as for the 101-step chart. A dry scan of the print can be compared with the simulation.</li>
+</ol></div>
+</div></section>
+<section><div class="wrap">
+<div class="row"><button class="ghost" id="exp">Save session (.json)</button><label class="f">Load a saved session<input type="file" id="imp" accept=".json"></label></div>
+<p class="status" id="stS"><small>Measurements and curves are also kept in this browser between visits.</small></p>
+</div></section>
+
+<script src="https://cdn.jsdelivr.net/npm/utif@3.1.0/UTIF.js"></script>
+<script>
+// qtp_lite core — same algorithms as qtp_lite.py (reference engine).
+// Works in the browser and in node (for testing).
+const QTP = (() => {
+  const DPI = 300, PW = 0.25, PH = 0.45, LINE_T = 0.025, LINE_OFF = 0.05, SQ = 0.22;
+  const BASES = [0, 12, 24, 36, 48, 60], N_K = 21, N_L = 11, MARK_IDX = 255;
+  const DEFAULT_CHANNELS = ["K", "C", "M", "Y", "LC", "LM", "LK", "LLK"];
+
+  // ---------------------------------------------------------------- colour
+  const LIN = new Float32Array(256);
+  for (let i = 0; i < 256; i++) { const a = i / 255; LIN[i] = a <= 0.04045 ? a / 12.92 : Math.pow((a + 0.055) / 1.055, 2.4); }
+  const YtoL = Y => Y > 0.008856 ? 116 * Math.cbrt(Y) - 16 : 903.3 * Y;
+  const LtoY = L => { const f = (L + 16) / 116; return L > 8 ? f * f * f : L / 903.3; };
+  function rgbaToL(rgba, w, h) {
+    const L = new Float32Array(w * h);
+    const cache = new Map();
+    for (let i = 0, p = 0; i < w * h; i++, p += 4) {
+      const r = rgba[p], g = rgba[p + 1], b = rgba[p + 2];
+      if (r === g && g === b) { L[i] = GL[r]; continue; }
+      L[i] = YtoL(0.2126 * LIN[r] + 0.7152 * LIN[g] + 0.0722 * LIN[b]);
+    }
+    return L;
+  }
+  const GL = new Float32Array(256); for (let i = 0; i < 256; i++) GL[i] = YtoL(LIN[i]);
+  const removeVeil = (L, white) => Math.min(YtoL(LtoY(L) / LtoY(white)), 100);
+
+  // ------------------------------------------------------------- numerics
+  function pava(y) {
+    const blocks = [];
+    for (const v of y) {
+      blocks.push([v, 1]);
+      while (blocks.length > 1 && blocks[blocks.length - 2][0] > blocks[blocks.length - 1][0]) {
+        const a = blocks.pop(), b = blocks.pop(), n = a[1] + b[1];
+        blocks.push([(a[0] * a[1] + b[0] * b[1]) / n, n]);
+      }
+    }
+    const out = []; for (const [m, n] of blocks) for (let i = 0; i < n; i++) out.push(m);
+    return out;
+  }
+  function strict(y, eps = 1e-4) { const o = []; let m = -Infinity; y.forEach((v, i) => { m = Math.max(m, v + i * eps); o.push(m); }); return o; }
+  const smoothstep = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+  function interp(x, xp, fp) {
+    if (x <= xp[0]) return fp[0];
+    const n = xp.length; if (x >= xp[n - 1]) return fp[n - 1];
+    let lo = 0, hi = n - 1;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (xp[m] <= x) lo = m; else hi = m; }
+    const t = (x - xp[lo]) / (xp[hi] - xp[lo] || 1e-300); return fp[lo] + t * (fp[hi] - fp[lo]);
+  }
+  // PCHIP, same derivative rules as scipy.interpolate.PchipInterpolator
+  function pchip(x, y) {
+    const n = x.length, h = [], d = [], m = new Array(n).fill(0);
+    for (let i = 0; i < n - 1; i++) { h.push(x[i + 1] - x[i]); d.push((y[i + 1] - y[i]) / h[i]); }
+    if (n === 2) { m[0] = m[1] = d[0]; }
+    else {
+      for (let k = 1; k < n - 1; k++) {
+        if (d[k - 1] * d[k] <= 0 || d[k - 1] === 0 || d[k] === 0) m[k] = 0;
+        else { const w1 = 2 * h[k] + h[k - 1], w2 = h[k] + 2 * h[k - 1]; m[k] = (w1 + w2) / (w1 / d[k - 1] + w2 / d[k]); }
+      }
+      const edge = (h0, h1, m0, m1) => {
+        let dd = ((2 * h0 + h1) * m0 - h0 * m1) / (h0 + h1);
+        if (Math.sign(dd) !== Math.sign(m0)) dd = 0;
+        else if (Math.sign(m0) !== Math.sign(m1) && Math.abs(dd) > Math.abs(3 * m0)) dd = 3 * m0;
+        return dd;
+      };
+      m[0] = edge(h[0], h[1], d[0], d[1]); m[n - 1] = edge(h[n - 2], h[n - 3], d[n - 2], d[n - 3]);
+    }
+    return t => {
+      let i;
+      if (t <= x[0]) i = 0; else if (t >= x[n - 1]) i = n - 2;
+      else { let lo = 0, hi = n - 1; while (hi - lo > 1) { const mm = (lo + hi) >> 1; if (x[mm] <= t) lo = mm; else hi = mm; } i = lo; }
+      const hh = h[i], s = (t - x[i]) / hh, s2 = s * s, s3 = s2 * s;
+      return (2 * s3 - 3 * s2 + 1) * y[i] + (s3 - 2 * s2 + s) * hh * m[i] + (-2 * s3 + 3 * s2) * y[i + 1] + (s3 - s2) * hh * m[i + 1];
+    };
+  }
+  function golden(f, a, b, iters = 80) {
+    const g = (Math.sqrt(5) - 1) / 2; let c = b - g * (b - a), d = a + g * (b - a), fc = f(c), fd = f(d);
+    for (let i = 0; i < iters; i++) {
+      if (fc < fd) { b = d; d = c; fd = fc; c = b - g * (b - a); fc = f(c); }
+      else { a = c; c = d; fc = fd; d = a + g * (b - a); fd = f(d); }
+    }
+    return (a + b) / 2;
+  }
+  const fsat = (a, c) => c > 5000 ? a / 100 : (1 - Math.exp(-a / c)) / (1 - Math.exp(-100 / c));
+  const finv = (y, c) => c > 5000 ? 100 * y : -c * Math.log(Math.max(1 - y * (1 - Math.exp(-100 / c)), 1e-12));
+  const linspace = (a, b, n) => Array.from({ length: n }, (_, i) => a + (b - a) * i / (n - 1));
+  function median(arr) { const a = Float32Array.from(arr).sort(); const n = a.length; return n % 2 ? a[(n - 1) / 2] : (a[n / 2 - 1] + a[n / 2]) / 2; }
+  function percentileSample(L, p, maxN = 400000) {
+    const step = Math.max(1, Math.floor(L.length / maxN)); const s = [];
+    for (let i = 0; i < L.length; i += step) s.push(L[i]);
+    s.sort((a, b) => a - b); const k = (s.length - 1) * p / 100, lo = Math.floor(k), hi = Math.ceil(k);
+    return s[lo] + (s[hi] - s[lo]) * (k - lo);
+  }
+
+  // ------------------------------------------------------------ image ops
+  function gaussBlur(src, w, h, sigma) {
+    const r = Math.max(1, Math.ceil(3 * sigma)), K = 2 * r + 1, k = new Float32Array(K); let sum = 0;
+    for (let i = -r; i <= r; i++) { const v = Math.exp(-i * i / (2 * sigma * sigma)); k[i + r] = v; sum += v; }
+    for (let i = 0; i < K; i++) k[i] /= sum;
+    const refl = (i, n) => { while (i < 0 || i >= n) i = i < 0 ? -i - 1 : 2 * n - i - 1; return i; };
+    const tmp = new Float32Array(w * h), out = new Float32Array(w * h), row = new Float32Array(Math.max(w, h) + 2 * r);
+    for (let y = 0; y < h; y++) { const o = y * w;
+      for (let i = -r; i < w + r; i++) row[i + r] = src[o + refl(i, w)];
+      for (let x = 0; x < w; x++) { let a = 0; for (let j = 0; j < K; j++) a += k[j] * row[x + j]; tmp[o + x] = a; } }
+    for (let x = 0; x < w; x++) {
+      for (let i = -r; i < h + r; i++) row[i + r] = tmp[refl(i, h) * w + x];
+      for (let y = 0; y < h; y++) { let a = 0; for (let j = 0; j < K; j++) a += k[j] * row[y + j]; out[y * w + x] = a; } }
+    return out;
+  }
+  function rot90cw(L, w, h) { // same as np.rot90(L, -1)
+    const o = new Float32Array(w * h); // new dims: h' = w, w' = h
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) o[x * h + (h - 1 - y)] = L[y * w + x];
+    return o;
+  }
+  function components(mask, w, h) {
+    const lab = new Int32Array(w * h); const stats = []; let n = 0; const stack = new Int32Array(w * h);
+    for (let i = 0; i < w * h; i++) {
+      if (!mask[i] || lab[i]) continue;
+      n++; let sp = 0; stack[sp++] = i; lab[i] = n; let x0 = w, y0 = h, x1 = -1, y1 = -1, area = 0;
+      while (sp) {
+        const p = stack[--sp], px = p % w, py = (p - px) / w; area++;
+        if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py;
+        for (let dy = -1; dy <= 1; dy++) { const yy = py + dy; if (yy < 0 || yy >= h) continue;
+          for (let dx = -1; dx <= 1; dx++) { const xx = px + dx; if (xx < 0 || xx >= w) continue; const q = yy * w + xx;
+            if (mask[q] && !lab[q]) { lab[q] = n; stack[sp++] = q; } } }
+      }
+      stats.push([x0, y0, x1 - x0 + 1, y1 - y0 + 1, area]);
+    }
+    return stats;
+  }
+  function regionMedian(L, w, x0, x1, y0, y1) {
+    const a = []; for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) a.push(L[y * w + x]);
+    return a.length ? median(a) : NaN;
+  }
+
+  // ---------------------------------------------------------- layouts/quads
+  function calibLayout() {
+    const s = []; let i = 1;
+    s.push({ row: 0, col: 0, ink: "K", base: 0, n: N_K, idx: Array.from({ length: N_K }, (_, j) => i + j) }); i += N_K + 1;
+    BASES.forEach((b, r) => ["LLK", "LK"].forEach((ink, c) => { s.push({ row: r + 1, col: c, ink, base: b, n: N_L, idx: Array.from({ length: N_L }, (_, j) => i + j) }); i += N_L + 1; }));
+    return s;
+  }
+  function calibQuad(names) {
+    const cur = {}; names.forEach(n => cur[n] = new Array(256).fill(0));
+    for (const s of calibLayout()) {
+      const am = linspace(0, 100, s.n);
+      s.idx.forEach((ix, j) => { if (s.ink === "K") cur.K[ix] = am[j]; else { cur[s.ink][ix] = am[j]; cur.K[ix] = s.base; } });
+    }
+    for (let i = 250; i < 256; i++) cur.K[i] = 100;
+    names.forEach(n => cur[n] = cur[n].map(v => v / 100 * 65535));
+    return cur;
+  }
+  function quadText(names, curves, comments = []) {
+    let t = "## QuadToneRIP " + names.join(",") + "\n# qtp_lite\n";
+    comments.forEach(c => t += "# " + c + "\n");
+    for (const n of names) { t += `# ${n} curve\n`; const v = curves[n] || new Array(256).fill(0); t += v.map(x => Math.max(0, Math.min(65535, Math.round(x)))).join("\n") + "\n"; }
+    return t;
+  }
+  function parseQuad(text) {
+    const lines = text.split(/\r?\n/); let names = null;
+    for (const ln of lines) if (ln.startsWith("##") && ln.includes("QuadToneRIP")) { names = ln.split("QuadToneRIP")[1].split(",").map(s => s.trim()).filter(Boolean); break; }
+    if (!names) names = DEFAULT_CHANNELS.slice();
+    const vals = lines.filter(l => l.trim() && !l.trim().startsWith("#")).map(l => parseInt(l.trim(), 10));
+    if (vals.length % 256) throw new Error(`${vals.length} values is not a multiple of 256`);
+    const n = vals.length / 256, curves = {};
+    for (let i = 0; i < n; i++) curves[names[i] || "CH" + i] = vals.slice(i * 256, (i + 1) * 256);
+    return { names: names.slice(0, n), curves };
+  }
+  const idxToPixel = i => (255 - i) * 257;
+
+  // --------------------------------------------------------------- targets
+  function drawRect(a, W, x0, y0, x1, y1, v) { for (let y = y0; y < y1; y++) a.fill(v, y * W + x0, y * W + x1); }
+  function drawStrip(a, W, x0, y0, values, mark) {
+    const pw = Math.trunc(PW * DPI), ph = Math.trunc(PH * DPI), lt = Math.trunc(LINE_T * DPI), lo = Math.trunc(LINE_OFF * DPI), sq = Math.trunc(SQ * DPI), n = values.length;
+    values.forEach((v, j) => drawRect(a, W, x0 + j * pw, y0, x0 + (j + 1) * pw, y0 + ph, v));
+    drawRect(a, W, x0, y0 - lo - lt, x0 + n * pw, y0 - lo, mark);
+    drawRect(a, W, x0, y0 + ph + lo, x0 + n * pw, y0 + ph + lo + lt, mark);
+    const sx = x0 + n * pw + Math.trunc(0.08 * DPI), sy = y0 + Math.trunc((ph - sq) / 2);
+    drawRect(a, W, sx, sy, sx + sq, sy + sq, mark);
+  }
+  function calibTarget() {
+    const m = Math.trunc(0.6 * DPI), rowh = Math.trunc((PH + 2 * LINE_OFF + 2 * LINE_T + 0.32) * DPI);
+    const colw = Math.trunc((N_L * PW + 0.08 + SQ + 0.45) * DPI);
+    const W = 2 * m + 2 * colw, H = 2 * m + 7 * rowh + Math.trunc(0.3 * DPI);
+    const a = new Uint16Array(W * H).fill(idxToPixel(0));
+    for (const s of calibLayout()) drawStrip(a, W, m + s.col * colw, m + Math.trunc(0.1 * DPI) + s.row * rowh, s.idx.map(idxToPixel), idxToPixel(MARK_IDX));
+    return { data: a, W, H };
+  }
+  function checkTarget(n = N_K) {
+    const m = Math.trunc(0.6 * DPI);
+    const W = 2 * m + Math.trunc((n * PW + 0.08 + SQ) * DPI), H = 2 * m + Math.trunc((PH + 0.45) * DPI);
+    const a = new Uint16Array(W * H).fill(65535);
+    drawStrip(a, W, m, m + Math.trunc(0.1 * DPI), Array.from({ length: n }, (_, j) => Math.round(65535 * (1 - j / (n - 1)))), 0);
+    return { data: a, W, H };
+  }
+  function tiff16(data, W, H, dpi = DPI) {
+    // uncompressed 16-bit greyscale, little-endian, min-is-black
+    const entries = [[256, 4, 1, W], [257, 4, 1, H], [258, 3, 1, 16], [259, 3, 1, 1], [262, 3, 1, 1], [273, 4, 1, 0], [277, 3, 1, 1],
+      [278, 4, 1, H], [279, 4, 1, W * H * 2], [282, 5, 1, 0], [283, 5, 1, 0], [284, 3, 1, 1], [296, 3, 1, 2]];
+    const ifdSize = 2 + entries.length * 12 + 4, ratOff = 8 + ifdSize, dataOff = ratOff + 16;
+    const buf = new ArrayBuffer(dataOff + W * H * 2), dv = new DataView(buf);
+    dv.setUint8(0, 0x49); dv.setUint8(1, 0x49); dv.setUint16(2, 42, true); dv.setUint32(4, 8, true);
+    let p = 8; dv.setUint16(p, entries.length, true); p += 2;
+    for (const [tag, type, cnt, val0] of entries) {
+      let val = val0; if (tag === 273) val = dataOff; if (tag === 282) val = ratOff; if (tag === 283) val = ratOff + 8;
+      dv.setUint16(p, tag, true); dv.setUint16(p + 2, type, true); dv.setUint32(p + 4, cnt, true);
+      if (type === 3) dv.setUint16(p + 8, val, true); else dv.setUint32(p + 8, val, true); p += 12;
+    }
+    dv.setUint32(p, 0, true);
+    dv.setUint32(ratOff, dpi, true); dv.setUint32(ratOff + 4, 1, true); dv.setUint32(ratOff + 8, dpi, true); dv.setUint32(ratOff + 12, 1, true);
+    for (let i = 0; i < W * H; i++) dv.setUint16(dataOff + 2 * i, data[i], true);
+    return new Uint8Array(buf);
+  }
+
+  // --------------------------------------------------------------- measure
+  function stripsIn(img, w, h) {
+    const s = gaussBlur(img, w, h, 1.0);
+    const lo = percentileSample(s, 5), hi = percentileSample(s, 99.5);
+    const thr = lo + 0.55 * (hi - lo); const bw = new Uint8Array(w * h);
+    for (let i = 0; i < w * h; i++) bw[i] = s[i] > thr ? 1 : 0;
+    const st = components(bw, w, h);
+    const lines = st.filter(r => r[2] > 40 * Math.max(1, r[3]) && r[2] > w * 0.08).sort((a, b) => a[1] - b[1]);
+    const used = new Set(), pairs = [];
+    for (let i = 0; i < lines.length; i++) {
+      if (used.has(i)) continue; const a = lines[i];
+      for (let j = i + 1; j < lines.length; j++) {
+        if (used.has(j)) continue; const b = lines[j];
+        if (Math.abs(a[0] - b[0]) > 0.04 * a[2] || Math.abs(a[2] - b[2]) > 0.04 * a[2]) continue;
+        const gap = b[1] - (a[1] + a[3]), thick = Math.max(a[3], b[3]);
+        if (!(4 * thick < gap && gap < 40 * thick)) continue;
+        used.add(i); used.add(j); pairs.push([a, b]); break;
+      }
+    }
+    return pairs;
+  }
+  function readPair(img, w, h, a, b, n) {
+    const xl = (a[0] + b[0]) / 2, xr = (a[0] + a[2] + b[0] + b[2]) / 2, yt = a[1] + a[3], yb = b[1];
+    const pw = (xr - xl) / n, ph = yb - yt, vals = [];
+    for (let s = 0; s < n; s++) vals.push(regionMedian(img, w, Math.trunc(xl + (s + 0.25) * pw), Math.trunc(xl + (s + 0.75) * pw), Math.trunc(yt + 0.3 * ph), Math.trunc(yt + 0.7 * ph)));
+    const sq0 = 0.08 / PW + 0.1, sq1 = (0.08 + SQ) / PW - 0.1;
+    const side = (x0, x1) => { x0 = Math.trunc(Math.max(0, x0)); x1 = Math.trunc(Math.min(w, x1)); if (x1 <= x0) return -1e9;
+      return regionMedian(img, w, x0, x1, Math.trunc(yt + 0.35 * ph), Math.trunc(yt + 0.65 * ph)); };
+    const right = side(xr + sq0 * pw, xr + sq1 * pw), left = side(xl - sq1 * pw, xl - sq0 * pw);
+    return { box: [xl, yt, xr, yb], values: vals, flip: left > right, xc: (xl + xr) / 2, yc: (yt + yb) / 2, length: xr - xl, n };
+  }
+  function measure(L, w, h, kind, whiteOverride = null) {
+    let best = null;
+    for (const rot of [0, 1]) {
+      const img = rot ? rot90cw(L, w, h) : L, iw = rot ? h : w, ih = rot ? w : h;
+      const pairs = stripsIn(img, iw, ih);
+      if (!best || pairs.length > best.pairs.length) best = { img, iw, ih, pairs, rot };
+    }
+    const { img, iw, ih, pairs, rot } = best, want = kind === "calib" ? 13 : 1;
+    if (pairs.length < want) throw new Error(`Found ${pairs.length} strips, expected ${want}. Check the scan shows the whole target, is in focus and not cropped.`);
+    const longest = Math.max(...pairs.map(p => p[0][2]));
+    const reads = pairs.map(([a, b]) => readPair(img, iw, ih, a, b, a[2] > 0.75 * longest ? N_K : N_L));
+    const votes = reads.filter(r => r.flip).length, mirrored = votes > reads.length / 2;
+    if (mirrored) reads.forEach(r => r.values.reverse());
+    let white, wsrc;
+    if (whiteOverride != null) { white = whiteOverride; wsrc = "picked by you"; }
+    else { const sm = gaussBlur(L, w, h, 4); white = percentileSample(sm, 99.7); wsrc = "brightest 0.3 % (tape border)"; }
+    const out = { kind, white_L: white, white_from: wsrc, rotated: !!rot, mirrored, orientation_votes: `${Math.max(votes, reads.length - votes)} of ${reads.length} strips agree`,
+      geometry: { rot, iw, ih, reads: reads.map(r => ({ box: r.box, n: r.n })) } };
+    if (kind === "check") {
+      const r = reads.reduce((m, r) => r.length > m.length ? r : m);
+      out.values_raw = r.values; out.values = r.values.map(v => removeVeil(v, white));
+    } else {
+      reads.sort((a, b) => a.yc - b.yc); let rows = [];
+      for (const r of reads) { const last = rows[rows.length - 1];
+        if (last && Math.abs(r.yc - last[0].yc) < 0.5 * (r.box[3] - r.box[1])) last.push(r); else rows.push([r]); }
+      if (rows.length !== 7) throw new Error(`Found ${rows.length} rows of strips, expected 7.`);
+      let upside = false;
+      if (rows[6][0].n === N_K && rows[0][0].n !== N_K) { rows = rows.reverse(); upside = true; }
+      if (rows[0][0].n !== N_K) throw new Error("Could not find the K ramp row.");
+      out.upside_down = upside; out.strips = [];
+      for (const s of calibLayout()) {
+        const row = rows[s.row].slice().sort((a, b) => mirrored ? b.xc - a.xc : a.xc - b.xc);
+        if (row.length <= s.col) throw new Error(`Row ${s.row} is missing a strip.`);
+        const r = row[s.col];
+        out.strips.push({ ink: s.ink, base: s.base, amounts: linspace(0, 100, s.n), values_raw: r.values, values: r.values.map(v => removeVeil(v, white)) });
+      }
+    }
+    return out;
+  }
+
+  // ------------------------------------------------------------ ink models
+  function fitInks(meas, tol = 1.5) {
+    const S = meas.strips, K = S.find(s => s.ink === "K");
+    const k = K.amounts, Lk = strict(pava(K.values));
+    const resp = [Lk[0] + tol, Lk[Lk.length - 1] - tol];
+    const kin = pchip(Lk, k), pts = [];
+    for (const s of S) { if (s.ink === "K") continue;
+      s.amounts.forEach((a, i) => { const Lv = s.values[i]; if (Lv > resp[0] && Lv < resp[1] && a > 0) pts.push([s.ink, s.base, a, kin(Lv)]); }); }
+    if (!pts.length) throw new Error("No light-ink patch landed in the tissue's responsive range.");
+    const groups = c => { const g = new Map();
+      for (const [ink, b, a, e] of pts) { const key = ink + "|" + a; if (!g.has(key)) g.set(key, []); g.get(key).push(fsat(e, c) - fsat(b, c)); } return g; };
+    const cost = lc => { const g = groups(Math.exp(lc)); let num = 0, den = 0;
+      for (const v of g.values()) if (v.length > 1) { const m = v.reduce((s, x) => s + x, 0) / v.length; v.forEach(x => num += (x - m) ** 2); den += v.length; }
+      return num / Math.max(den, 1); };
+    const lc = golden(cost, Math.log(8), Math.log(6000)), cK = Math.exp(lc), g = groups(cK);
+    const model = { K: { A: 1, c: cK } }, inks = {};
+    for (const ink of ["LLK", "LK"]) {
+      const aa = [...new Set([...g.keys()].filter(k => k.startsWith(ink + "|")).map(k => +k.split("|")[1]))].sort((a, b) => a - b);
+      if (aa.length < 3) throw new Error(`Too few usable ${ink} patches (${aa.length}); the K bases missed the tissue's range.`);
+      const dd = aa.map(a => { const v = g.get(ink + "|" + a); return v.reduce((s, x) => s + x, 0) / v.length; });
+      const nn = aa.map(a => g.get(ink + "|" + a).length);
+      const Afor = c => { let num = 0, den = 0; aa.forEach((a, i) => { const f = fsat(a, c); num += nn[i] * f * dd[i]; den += nn[i] * f * f; }); return num / Math.max(den, 1e-12); };
+      const cst = l => { const c = Math.exp(l), A = Afor(c); let s = 0; aa.forEach((a, i) => s += nn[i] * (A * fsat(a, c) - dd[i]) ** 2); return s; };
+      const c = Math.exp(golden(cst, Math.log(8), Math.log(6000))), A = Afor(c);
+      model[ink] = { A, c };
+      inks[ink] = { amounts: aa, density: dd, n: nn, rms: Math.sqrt(aa.reduce((s, a, i) => s + (A * fsat(a, c) - dd[i]) ** 2, 0) / aa.length) };
+    }
+    return { model, fi: { K_c: cK, K_consistency_rms: Math.sqrt(cost(lc)), responsive_L: resp, inks, n_points: pts.length } };
+  }
+
+  // ----------------------------------------------------------------- build
+  function build(meas, names, o = {}) {
+    const paper_tol = o.paper_tol ?? 1.0, margin = o.margin ?? 1.08, light_limit = o.light_limit ?? 100, fill = o.fill ?? 0.9, tail = o.tail ?? 0.25;
+    const { model, fi } = fitInks(meas);
+    const K = meas.strips.find(s => s.ink === "K"), k = K.amounts, Lk = strict(pava(K.values));
+    const paper = Lk[Lk.length - 1];
+    const k_paper = paper - paper_tol > Lk[0] ? pchip(Lk, k)(paper - paper_tol) : 100;
+    const Dk = a => fsat(a, model.K.c);
+    let Dmax = Math.min(1, Dk(Math.min(100, k_paper)) * margin);
+    const lim = {}; for (const x of ["LLK", "LK"]) lim[x] = model[x].A * fsat(light_limit, model[x].c);
+    // tone placement: predicted print L* even in input, from the K ramp
+    const Dj = k.map(a => fsat(a, model.K.c)), LofD = pchip(Dj, Lk);
+    const Ltop = paper - paper_tol, Lbot = Lk[0] + 1.0;
+    const NF = 4001, Df = linspace(0, Dj[Dj.length - 1], NF); let mx = -Infinity;
+    const Lf = Df.map((d, i) => { mx = Math.max(mx, LofD(d)); return mx + i * 1e-7; });
+    const Dtoe = interp(Lbot, Lf, Df), Dtop = interp(Ltop, Lf, Df);
+    const t = linspace(0, 1, 256), t1 = (Lbot - Lk[0]) / (Ltop - Lk[0]);
+    let D = t.map(tt => tt <= t1 ? Dtoe * tt / Math.max(t1, 1e-9) : interp(Lk[0] + (Ltop - Lk[0]) * tt, Lf, Df));
+    D = D.map((d, i) => d * (1 + (Dmax / Math.max(Dtop, 1e-9) - 1) * t[i] ** 4));
+    for (let i = 1; i < 256; i++) D[i] = Math.max(D[i], D[i - 1]);
+    Dmax = D[255];
+    const cap1 = fill * lim.LLK, cap2 = fill * lim.LK;
+    const smin = (x, c, e) => 0.5 * (x + c - Math.sqrt((x - c) ** 2 + e * e));
+    const d1 = D.map(d => smin(d, cap1, 0.25 * cap1) * (1 - (1 - tail) * smoothstep((d - cap1) / Math.max(cap1 + cap2, 1e-9))));
+    const hand2 = cap1 + cap2;
+    const d2 = D.map((d, i) => Math.max(0, smin(d - d1[i], cap2, 0.25 * cap2) * (1 - (1 - tail) * smoothstep((d - hand2) / Math.max(Dmax - hand2, 1e-9)))));
+    const d3 = D.map((d, i) => Math.max(0, d - d1[i] - d2[i]));
+    const amt = {};
+    [["LLK", d1], ["LK", d2], ["K", d3]].forEach(([x, dd]) => amt[x] = dd.map(v => Math.min(100, Math.max(0, finv(Math.min(1, Math.max(0, v / model[x].A)), model[x].c)))));
+    const curves = {}; names.forEach(n => curves[n] = new Array(256).fill(0));
+    for (const x in amt) curves[x] = amt[x].map(v => v / 100 * 65535);
+    const tot = amt.K.map((v, i) => v + amt.LK[i] + amt.LLK[i]);
+    const warnings = [];
+    if (Lk[Lk.length - 1] < 98) warnings.push(`Black ink at 100 % only reaches L* ${Lk[Lk.length - 1].toFixed(1)}: the highlights cannot reach paper white with this exposure. Expose shorter.`);
+    if (k_paper > 95) warnings.push("Black ink needs almost 100 % to reach paper: no safety margin for the highlights.");
+    if (Math.max(...tot) > 200) warnings.push(`Total ink peaks at ${Math.max(...tot).toFixed(0)} %: risk of ink pooling on the film.`);
+    const peaks = {}; for (const x in amt) peaks[x] = Math.max(...amt[x]);
+    const info = { warnings, model, fit: fi, k_paper, Dmax, D1: cap1, D2: hand2, peaks, total_ink_peak: Math.max(...tot), amt };
+    return { curves, info };
+  }
+
+  // -------------------------------------------------------------- linearize
+  function linearize(names, curves, check) {
+    const v = check.values, n = v.length, t = linspace(0, 1, n);
+    const Lm = strict(pava(v)), lo = Lm[0], hi = Lm[n - 1];
+    const Lt = t.map(x => lo + (hi - lo) * x);
+    const pin = pchip(Lm, t); let tn = Lt.map(L => pin(L)); tn[0] = 0; tn[n - 1] = 1;
+    for (let i = 1; i < n; i++) tn[i] = Math.max(tn[i], tn[i - 1]); tn = tn.map(x => Math.min(1, Math.max(0, x)));
+    const pm = pchip(t, tn); const idx = Array.from({ length: 256 }, (_, i) => i);
+    let mp = idx.map(i => pm(i / 255)); for (let i = 1; i < 256; i++) mp[i] = Math.max(mp[i], mp[i - 1]); mp = mp.map(x => Math.min(1, Math.max(0, x)));
+    const out = {}; for (const k of names) out[k] = mp.map(m => interp(m * 255, idx, curves[k]));
+    const err = v.map((x, i) => Math.abs(x - Lt[i]));
+    return { curves: out, info: { max_error_before: Math.max(...err), mean_error_before: err.reduce((s, x) => s + x, 0) / n, black: lo, top: hi, measured: v, target: Lt, reaches_paper: hi > 98.5 } };
+  }
+
+
+  // ======================================================= tissue profile
+  // 101 steps (input 0..100 %) as 5 strips of 21; patches past 100 repeat 100.
+  function profileTarget() {
+    const m = Math.trunc(0.6 * DPI), rowh = Math.trunc((PH + 2 * LINE_OFF + 2 * LINE_T + 0.32) * DPI);
+    const W = 2 * m + Math.trunc((N_K * PW + 0.08 + SQ) * DPI), H = 2 * m + 5 * rowh + Math.trunc(0.2 * DPI);
+    const a = new Uint16Array(W * H).fill(65535);
+    for (let r = 0; r < 5; r++) {
+      const vals = Array.from({ length: N_K }, (_, j) => { const st = Math.min(100, r * N_K + j); return Math.round(65535 * (1 - st / 100)); });
+      drawStrip(a, W, m, m + Math.trunc(0.1 * DPI) + r * rowh, vals, 0);
+    }
+    return { data: a, W, H };
+  }
+  function measureProfile(L, w, h, whiteOverride = null) {
+    let best = null;
+    for (const rot of [0, 1]) {
+      const img = rot ? rot90cw(L, w, h) : L, iw = rot ? h : w, ih = rot ? w : h, pairs = stripsIn(img, iw, ih);
+      if (!best || pairs.length > best.pairs.length) best = { img, iw, ih, pairs, rot };
+    }
+    const { img, iw, ih, pairs, rot } = best;
+    if (pairs.length < 5) throw new Error(`Found ${pairs.length} strips, expected 5. Check the scan shows the whole chart and isn't cropped.`);
+    const longest = Math.max(...pairs.map(p => p[0][2]));
+    let reads = pairs.filter(p => p[0][2] > 0.75 * longest).map(([a, b]) => readPair(img, iw, ih, a, b, N_K));
+    if (reads.length !== 5) throw new Error(`Found ${reads.length} full strips, expected 5.`);
+    const votes = reads.filter(r => r.flip).length, mirrored = votes > reads.length / 2;
+    if (mirrored) reads.forEach(r => r.values.reverse());
+    reads.sort((a, b) => a.yc - b.yc);
+    const mean = r => r.values.reduce((s, v) => s + v, 0) / r.values.length;
+    if (mean(reads[0]) > mean(reads[4])) reads.reverse();       // row 0 holds the darkest steps
+    let white, wsrc;
+    if (whiteOverride != null) { white = whiteOverride; wsrc = "picked by you"; }
+    else { const sm = gaussBlur(L, w, h, 4); white = percentileSample(sm, 99.7); wsrc = "brightest 0.3 % (tape border)"; }
+    const raw = []; reads.forEach(r => raw.push(...r.values));
+    const vals = raw.slice(0, 101).map(v => removeVeil(v, white));
+    return { kind: "profile", white_L: white, white_from: wsrc, mirrored, rotated: !!rot, orientation_votes: `${Math.max(votes, 5 - votes)} of 5 strips agree`,
+      values_raw: raw.slice(0, 101), values: vals, geometry: { rot, iw, ih, reads: reads.map(r => ({ box: r.box, n: r.n })) } };
+  }
+  // smooth monotone profile: step 0..100 -> print L*
+  function makeProfile(values) {
+    const v = values.slice(); const sm = v.map((x, i) => i === 0 || i === v.length - 1 ? x : (v[i - 1] + 2 * x + v[i + 1]) / 4);
+    const p = strict(pava(sm), 1e-3); p[p.length - 1] = Math.max(p[p.length - 1], v[v.length - 1]);
+    return p;
+  }
+
+  // ====================================================== negative maker
+  function sepBilateral(src, w, h, sigS, sigC) {
+    const r = Math.max(1, Math.ceil(2 * sigS)), ws = new Float32Array(2 * r + 1);
+    for (let j = -r; j <= r; j++) ws[j + r] = Math.exp(-j * j / (2 * sigS * sigS));
+    const NR = 1024, rmax = 4 * sigC, wr = new Float32Array(NR + 1);
+    for (let i = 0; i <= NR; i++) { const d = i / NR * rmax; wr[i] = Math.exp(-d * d / (2 * sigC * sigC)); }
+    const rw = d => { d = Math.abs(d); return d >= rmax ? 0 : wr[(d / rmax * NR) | 0]; };
+    const tmp = new Float32Array(w * h), out = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) { const o = y * w;
+      for (let x = 0; x < w; x++) { const c = src[o + x]; let a = 0, n = 0;
+        for (let j = -r; j <= r; j++) { const xx = x + j; if (xx < 0 || xx >= w) continue; const v = src[o + xx], k = ws[j + r] * rw(v - c); a += k * v; n += k; }
+        tmp[o + x] = a / n; } }
+    for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) { const c = tmp[y * w + x]; let a = 0, n = 0;
+      for (let j = -r; j <= r; j++) { const yy = y + j; if (yy < 0 || yy >= h) continue; const v = tmp[yy * w + x], k = ws[j + r] * rw(v - c); a += k * v; n += k; }
+      out[y * w + x] = a / n; }
+    return out;
+  }
+  function lut(fn, lo, hi, n) { const t = new Float32Array(n + 1); for (let i = 0; i <= n; i++) t[i] = fn(lo + (hi - lo) * i / n); return { t, lo, hi, n, at(x) { const f = (Math.min(hi, Math.max(lo, x)) - lo) / (hi - lo) * n, i = Math.min(n - 1, f | 0), u = f - i; return t[i] + u * (t[i + 1] - t[i]); } }; }
+  function profileLuts(profile) {
+    const st = linspace(0, 100, profile.length), R = pchip(st, profile);
+    const Rl = lut(R, 0, 100, 4000), dR = lut(x => (R(Math.min(100, x + 0.25)) - R(Math.max(0, x - 0.25))) / (Math.min(100, x + 0.25) - Math.max(0, x - 0.25)), 0, 100, 4000);
+    const fineS = [], fineL = []; for (let i = 0; i <= 4000; i++) { fineS.push(i / 40); fineL.push(Rl.t[i] + i * 1e-7); }
+    const inv = lut(L => interp(L, fineL, fineS), profile[0], profile[profile.length - 1], 8000);
+    return { R: Rl, dR, inv, black: profile[0], top: profile[profile.length - 1] };
+  }
+  async function makeNegative(gray, w, h, profile, o = {}, progress = () => {}) {
+    const s18 = o.s18 ?? 8, s35 = o.s35 ?? 16, gain = o.gain ?? 1.4, edge = o.edge ?? 12, radius = o.radius ?? 3;
+    const spreadPx = (o.spread_mm ?? 0.16) / 25.4 * DPI, iters = o.iters ?? 12;
+    const P = profileLuts(profile), black = P.black, sc = w / 1200;
+    const L = gray; // L* image at final print size
+    progress("Splitting detail", 0.05); await tick();
+    const base = sepBilateral(L, w, h, radius * sc, edge);
+    const f = pchip([0, 18, 35, 55, 70, 85, 100], [black, black + s18, black + s35, 57, 71, 85.5, 100]);
+    const F = lut(f, 0, 100, 4000), dF = lut(x => (f(Math.min(100, x + 0.1)) - f(Math.max(0, x - 0.1))) / (Math.min(100, x + 0.1) - Math.max(0, x - 0.1)), 0, 100, 4000);
+    const T = new Float32Array(w * h), s = new Float32Array(w * h), white = new Uint8Array(w * h);
+    for (let i = 0; i < w * h; i++) {
+      const b = Math.min(100, Math.max(0, base[i])), floor = 0.6 + 0.4 * Math.min(1, Math.max(0, (b - 20) / 20));
+      let t = F.at(b) + gain * Math.max(dF.at(b), floor) * (L[i] - base[i]);
+      t = Math.min(P.top, Math.max(black, t)); T[i] = t;
+      white[i] = L[i] >= 99.6 || t >= 99.5 ? 1 : 0;
+      s[i] = P.inv.at(t);
+    }
+    // spread-aware solve: print = R(blur(s)); Gauss-Newton/Landweber steps in step space
+    if (spreadPx > 0.2) for (let k = 0; k < iters; k++) {
+      progress(`Correcting for light spread (${k + 1}/${iters})`, 0.15 + 0.75 * k / iters); await tick();
+      const bs = gaussBlur(s, w, h, spreadPx), g = new Float32Array(w * h);
+      for (let i = 0; i < w * h; i++) { const kk = P.dR.at(bs[i]); g[i] = (T[i] - P.R.at(bs[i])) * kk / (kk * kk + 0.25); }
+      const gb = gaussBlur(g, w, h, spreadPx);
+      for (let i = 0; i < w * h; i++) s[i] = Math.min(100, Math.max(0, s[i] + 0.8 * gb[i]));
+    }
+    for (let i = 0; i < w * h; i++) if (white[i]) s[i] = 100;
+    progress("Simulating the print", 0.93); await tick();
+    const sim = simulate(s, w, h, P, spreadPx);
+    return { steps: s, target: T, sim, base };
+  }
+  function simulate(s, w, h, P, spreadPx) {
+    const bs = spreadPx > 0.2 ? gaussBlur(s, w, h, spreadPx) : s, out = new Float32Array(w * h);
+    for (let i = 0; i < w * h; i++) out[i] = P.R.at(bs[i]);
+    return out;
+  }
+  const tick = () => new Promise(r => setTimeout(r, 0));
+  function negative16(steps, w, h, mirror) {
+    const a = new Uint16Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const xx = mirror ? w - 1 - x : x; a[y * w + xx] = Math.round(65535 * (1 - steps[y * w + x] / 100)); }
+    return a;
+  }
+  // part-by-part comparison
+  function compare(orig, sim, w, h) {
+    const sF = 0.24 / 25.4 * DPI, sB = 0.95 / 25.4 * DPI; // fine 0.24 mm, fold 0.95 mm (same physical scales as the earlier analyses)
+    const f1o = gaussBlur(orig, w, h, sF), f1s = gaussBlur(sim, w, h, sF), f6o = gaussBlur(orig, w, h, sB), f6s = gaussBlur(sim, w, h, sB);
+    const stat = idx => {
+      const n = idx.length; if (!n) return null;
+      const so = [], ss = []; let fo = 0, fs = 0, mo = 0, ms = 0, ao = 0, as = 0;
+      const step = Math.max(1, Math.floor(n / 60000));
+      for (let k = 0; k < n; k += step) { const i = idx[k]; so.push(orig[i]); ss.push(sim[i]); ao += orig[i]; as += sim[i];
+        fo += (orig[i] - f1o[i]) ** 2; fs += (sim[i] - f1s[i]) ** 2; mo += (f1o[i] - f6o[i]) ** 2; ms += (f1s[i] - f6s[i]) ** 2; }
+      so.sort((a, b) => a - b); ss.sort((a, b) => a - b); const m = so.length, q = (a, p) => a[Math.min(m - 1, Math.floor(p * (m - 1)))];
+      return { share: n / (w * h), mO: ao / so.length, mS: as / ss.length, o5: q(so, .05), o50: q(so, .5), o95: q(so, .95), s5: q(ss, .05), s50: q(ss, .5), s95: q(ss, .95),
+        fineO: Math.sqrt(fo / m), fineS: Math.sqrt(fs / m), foldO: Math.sqrt(mo / m), foldS: Math.sqrt(ms / m) };
+    };
+    const bands = [[0, 15, "Deep shadows"], [15, 35, "Shadows"], [35, 55, "Lower mids"], [55, 75, "Upper mids"], [75, 90, "Lights"], [90, 100.1, "Highlights"]];
+    const byTone = bands.map(([a, b, name]) => { const idx = []; for (let i = 0; i < w * h; i++) if (f6o[i] >= a && f6o[i] < b) idx.push(i); return { name, ...stat(idx) }; }).filter(r => r.share > 0.002);
+    const byPlace = []; const rn = ["Top", "Middle", "Bottom"], cn = ["left", "centre", "right"];
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) { const idx = [];
+      for (let y = Math.floor(r * h / 3); y < Math.floor((r + 1) * h / 3); y++) for (let x = Math.floor(c * w / 3); x < Math.floor((c + 1) * w / 3); x++) idx.push(y * w + x);
+      byPlace.push({ name: `${rn[r]} ${cn[c]}`, ...stat(idx) }); }
+    return { byTone, byPlace };
+  }
+
+  return { profileTarget, measureProfile, makeProfile, profileLuts, makeNegative, simulate, negative16, compare, gaussBlur, DPI, PW, PH, N_K, N_L, BASES, DEFAULT_CHANNELS, rgbaToL, measure, build, linearize, calibQuad, calibTarget, checkTarget, tiff16, quadText, parseQuad, fsat, linspace, pava, strict, pchip };
+})();
+if (typeof module !== "undefined") module.exports = QTP;
+
+</script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const S = { profile: null, meas: null, scan2: null, build: null, quads: [], hist: [], lastLin: null };
+const KEY = "qtp_lite_v1";
+let downloads = null;
+if (window.claude?.use) window.claude.use("downloads").then(d => { downloads = d; }).catch(() => {});
+if (window.claude?.use) window.claude.use("desktop").then(async d => {
+  if (!d || d.fs) return; // already running as the installed app
+  try {
+    const st = await d.install?.state(); if (st !== "available" && st !== "installed") return;
+    const b = $("inst"); b.textContent = st === "installed" ? "Open the Mac app" : "Install as a Mac app"; $("instRow").hidden = false;
+    b.onclick = async () => { try { st === "installed" ? await d.install.open?.() : await d.install.request(); } catch (e) {} };
+  } catch (e) {}
+}).catch(() => {});
+
+// ------------------------------------------------------------ helpers
+const probe = document.createElement("span"); probe.style.display = "none"; document.body.append(probe);
+const css = n => { probe.style.color = `var(${n})`; return getComputedStyle(probe).color; };
+function names() { return $("chan").value.split(",").map(s => s.trim()).filter(Boolean); }
+function ceil() { return Math.max(0.2, Math.min(1, (+$("ceil").value || 100) / 100)); }
+function scaled(curves, f) { const o = {}; for (const k in curves) o[k] = curves[k].map(v => v * f); return o; }
+function setStatus(id, txt, err) { const e = $(id); e.textContent = txt; e.className = "status" + (err ? " err" : ""); }
+function save() { try { localStorage.setItem(KEY, JSON.stringify({ profile: S.profile, meas: S.meas, quads: S.quads, hist: S.hist, chan: $("chan").value, ceil: $("ceil").value, params: params(), qname: $("qname").value })); } catch (e) {} }
+function params() { return { fill: +$("pfill").value / 100, tail: +$("ptail").value / 100, margin: 1 + +$("pmargin").value / 100, light_limit: +$("plimit").value }; }
+
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(u8) { let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = CRC[(c ^ u8[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+function zip(files) { // stored (no compression)
+  const enc = new TextEncoder(), parts = [], cent = []; let off = 0;
+  for (const f of files) {
+    const name = enc.encode(f.name), data = typeof f.data === "string" ? enc.encode(f.data) : f.data, crc = crc32(data);
+    const h = new DataView(new ArrayBuffer(30)); h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint32(14, crc, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, name.length, true);
+    parts.push(new Uint8Array(h.buffer), name, data);
+    const c = new DataView(new ArrayBuffer(46)); c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint32(16, crc, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, name.length, true); c.setUint32(42, off, true);
+    cent.push(new Uint8Array(c.buffer), name); off += 30 + name.length + data.length;
+  }
+  const csize = cent.reduce((s, p) => s + p.length, 0), e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, csize, true); e.setUint32(16, off, true);
+  return new Blob([...parts, ...cent, new Uint8Array(e.buffer)]);
+}
+function plainDownload(filename, data) {
+  const blob = data instanceof Blob ? data : new Blob([data]);
+  const url = URL.createObjectURL(blob), a = document.createElement("a");
+  a.href = url; a.download = filename; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+async function offer(filename, blob, statusId) {
+  if (!window.claude) { try { plainDownload(filename, blob); setStatus(statusId, "Downloaded " + filename + "."); } catch (e) { setStatus(statusId, "Couldn't download: " + e.message, true); } return; }
+  if (!downloads) { setStatus(statusId, "Downloads aren't available in this view. Open the page in claude.ai, or copy the curve text below.", true); return; }
+  try { await downloads.save({ filename, data: blob }); setStatus(statusId, "Saved " + filename + "."); }
+  catch (e) { setStatus(statusId, e?.code === "declined" ? "Download cancelled." : "Couldn't save: " + (e?.message || e?.code || e), e?.code !== "declined"); }
+}
+const README_CAL = `qtp_lite calibration target
+
+1. Copy Calib.quad into QuadToneRIP's 3880 curve folder (next to the other 3880 .quad files). Restart Print-Tool.
+2. Print Calib_target.tif with curve Calib: 16-bit, 100 % scale, no colour management, normal mode (not Calibration Mode),
+   same resolution / direction / film / mirroring as your negatives.
+3. Check the film: bars and squares dense and dry, no pooling. If they pool, lower the ink ceiling in the app and reprint (film only).
+4. Expose with taped border, 5:30, develop 2:30, warm wash, dry fully.
+5. Scan the whole print including the tape border, 300-600 dpi, same settings every time, no auto adjustments.
+`;
+
+// ---------------------------------------------------------------- plot
+function plot(cv, o) {
+  const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = +cv.dataset.h; cv.style.height = H + "px";
+  cv.width = W * dpr; cv.height = H * dpr; const g = cv.getContext("2d"); g.scale(dpr, dpr);
+  const ink = css("--ink"), mute = css("--mute"), line = css("--line");
+  const L = 46, R = 12, T = 12, B = 38, pw = W - L - R, ph = H - T - B;
+  const [x0, x1] = o.xr, [y0, y1] = o.yr, X = x => L + (x - x0) / (x1 - x0) * pw, Y = y => T + ph - (y - y0) / (y1 - y0) * ph;
+  g.clearRect(0, 0, W, H); g.font = "12px Inter,sans-serif"; g.strokeStyle = line; g.fillStyle = mute; g.lineWidth = 1;
+  for (const t of o.xt) { g.beginPath(); g.moveTo(X(t), T); g.lineTo(X(t), T + ph); g.stroke(); g.textAlign = "center"; g.fillText(t, X(t), T + ph + 16); }
+  for (const t of o.yt) { g.beginPath(); g.moveTo(L, Y(t)); g.lineTo(L + pw, Y(t)); g.stroke(); g.textAlign = "right"; g.fillText(t, L - 6, Y(t) + 4); }
+  g.textAlign = "center"; g.fillText(o.xl, L + pw / 2, H - 4);
+  g.save(); g.translate(12, T + ph / 2); g.rotate(-Math.PI / 2); g.fillText(o.yl, 0, 0); g.restore();
+  for (const s of o.series) {
+    g.globalAlpha = s.alpha ?? 1; g.strokeStyle = g.fillStyle = s.color === "ink" ? ink : s.color; g.lineWidth = s.lw ?? 2; g.setLineDash(s.dash ? [5, 4] : []);
+    if (s.lw !== 0) { g.beginPath(); s.x.forEach((x, i) => { const px = X(x), py = Y(s.y[i]); i ? g.lineTo(px, py) : g.moveTo(px, py); }); g.stroke(); }
+    if (s.dots) s.x.forEach((x, i) => { g.beginPath(); g.arc(X(x), Y(s.y[i]), s.dots, 0, 7); g.fill(); });
+    g.setLineDash([]); g.globalAlpha = 1;
+  }
+  if (o.legend) { let lx = L + 8; o.legend.forEach(([t, c]) => { g.fillStyle = c === "ink" ? ink : c; g.fillRect(lx, T + 6, 14, 3); g.fillStyle = ink; g.textAlign = "left"; g.fillText(t, lx + 18, T + 11); lx += g.measureText(t).width + 40; }); }
+}
+const C = { K: "ink", LK: "#2f7fd6", LLK: "#f08a24" };
+
+// --------------------------------------------------------------- targets
+function previewTarget() {
+  const t = QTP.calibTarget(), cv = $("cvTarget"), W = cv.clientWidth, s = W / t.W, H = Math.round(t.H * s);
+  cv.style.height = H + "px"; cv.width = W; cv.height = H; const g = cv.getContext("2d"), im = g.createImageData(W, H);
+  const cur = QTP.calibQuad(names().includes("LLK") ? names() : QTP.DEFAULT_CHANNELS);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const v = t.data[Math.floor(y / s) * t.W + Math.floor(x / s)], idx = Math.round((65535 - v) / 257);
+    const k = (cur.K[idx] + 0.45 * (cur.LK?.[idx] || 0) + 0.2 * (cur.LLK?.[idx] || 0)) / 65535;
+    const c = Math.round(255 * (1 - Math.min(1, k * 0.9))), p = (y * W + x) * 4;
+    im.data[p] = im.data[p + 1] = im.data[p + 2] = c; im.data[p + 3] = 255;
+  }
+  g.putImageData(im, 0, 0);
+}
+$("dlCalib").onclick = () => {
+  const n = names(); if (!["K", "LK", "LLK"].every(c => n.includes(c))) return setStatus("calibDl", "Channel order must include K, LK and LLK.", true);
+  const t = QTP.calibTarget(), q = QTP.quadText(n, scaled(QTP.calibQuad(n), ceil()), [`calibration ramps, ink ceiling ${Math.round(ceil() * 100)} %`]);
+  offer("qtp_calibration.zip", zip([{ name: "Calib_target.tif", data: QTP.tiff16(t.data, t.W, t.H) }, { name: "Calib.quad", data: q }, { name: "README.txt", data: README_CAL }]), "calibDl");
+};
+
+// ----------------------------------------------------------------- scans
+async function loadScan(file) {
+  let w, h, rgba;
+  const isTif = /\.tiff?$/i.test(file.name) || file.type === "image/tiff";
+  const MAX = 3000; let src;
+  if (isTif) {
+    if (!window.UTIF) throw new Error("The TIFF reader didn't load. Save the scan as PNG or JPEG instead.");
+    const buf = await file.arrayBuffer(), ifds = UTIF.decode(buf); UTIF.decodeImage(buf, ifds[0]);
+    const r = UTIF.toRGBA8(ifds[0]); w = ifds[0].width; h = ifds[0].height;
+    src = document.createElement("canvas"); src.width = w; src.height = h; src.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(r.buffer, r.byteOffset, w * h * 4), w, h), 0, 0);
+  } else { src = await createImageBitmap(file); w = src.width; h = src.height; }
+  const f = Math.min(1, MAX / Math.max(w, h)), W = Math.round(w * f), H = Math.round(h * f);
+  const c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(src, 0, 0, W, H);
+  rgba = g.getImageData(0, 0, W, H).data;
+  return { W, H, L: QTP.rgbaToL(rgba, W, H), canvas: c, name: file.name };
+}
+function drawFound(cv, scan, m) {
+  const W = cv.clientWidth, s = W / scan.W, H = Math.round(scan.H * s); cv.style.height = H + "px";
+  const dpr = window.devicePixelRatio || 1; cv.width = W * dpr; cv.height = H * dpr; const g = cv.getContext("2d"); g.scale(dpr, dpr);
+  g.drawImage(scan.canvas, 0, 0, W, H);
+  if (!m) return;
+  const geo = m.geometry, map = (X, Y) => geo.rot ? [Y, scan.H - 1 - X] : [X, Y];
+  for (const r of geo.reads) {
+    const [x0, y0, x1, y1] = r.box, pw = (x1 - x0) / r.n;
+    const box = (a, b, c, d, col, lw) => { const p = [map(a, b), map(c, d)]; const xa = Math.min(p[0][0], p[1][0]) * s, ya = Math.min(p[0][1], p[1][1]) * s;
+      g.strokeStyle = col; g.lineWidth = lw; g.strokeRect(xa, ya, Math.abs(p[1][0] - p[0][0]) * s, Math.abs(p[1][1] - p[0][1]) * s); };
+    box(x0, y0, x1, y1, "#ff3b30", 2);
+    for (let i = 0; i < r.n; i++) box(x0 + (i + .25) * pw, y0 + .3 * (y1 - y0), x0 + (i + .75) * pw, y0 + .7 * (y1 - y0), "#34c759", 1);
+  }
+  cv.onclick = ev => {
+    const rc = cv.getBoundingClientRect(), x = Math.round((ev.clientX - rc.left) / s), y = Math.round((ev.clientY - rc.top) / s), a = [];
+    for (let yy = Math.max(0, y - 8); yy < Math.min(scan.H, y + 8); yy++) for (let xx = Math.max(0, x - 8); xx < Math.min(scan.W, x + 8); xx++) a.push(scan.L[yy * scan.W + xx]);
+    a.sort((p, q) => p - q); const white = a[a.length >> 1];
+    if (cv.id === "cvScan2") runCalib(white); else if (cv.id === "cvScan5") runProfile(white); else runCheck(white);
+  };
+}
+function plotMeas(m) {
+  const ser = m.strips.map(s => ({ x: s.amounts, y: s.values, color: C[s.ink], lw: s.ink === "K" ? 3 : 1.2, dots: s.ink === "K" ? 2.5 : 1.8, alpha: s.ink === "K" ? 1 : 0.3 + s.base / 90 }));
+  plot($("cvMeas"), { xr: [0, 100], yr: [20, 100], xt: [0, 20, 40, 60, 80, 100], yt: [20, 40, 60, 80, 100], xl: "ink %", yl: "print L*", series: ser, legend: [["K", "ink"], ["LK", C.LK], ["LLK", C.LLK]] });
+}
+async function runCalib(white = null) {
+  try {
+    setStatus("st2", "Reading strips…"); await new Promise(r => setTimeout(r, 30));
+    const m = QTP.measure(S.scan2.L, S.scan2.W, S.scan2.H, "calib", white);
+    m.scan = S.scan2.name; m.ceiling = ceil(); S.meas = m;
+    drawFound($("cvScan2"), S.scan2, m); plotMeas(m);
+    const K = m.strips[0].values;
+    setStatus("st2", `13 strips found (${m.orientation_votes}${m.mirrored ? ", mirrored" : ""}${m.rotated ? ", rotated" : ""}${m.upside_down ? ", upside down" : ""}). Paper white L* ${m.white_L.toFixed(1)} from ${m.white_from}. Black ramp prints ${K[0].toFixed(1)} to ${K[K.length - 1].toFixed(1)} L*.`);
+    $("btnBuild").disabled = false; mark(); save();
+  } catch (e) { setStatus("st2", e.message, true); drawFound($("cvScan2"), S.scan2, null); }
+}
+function drop(zone, input, fn) {
+  const z = $(zone); z.ondragover = e => { e.preventDefault(); z.classList.add("on"); }; z.ondragleave = () => z.classList.remove("on");
+  z.ondrop = e => { e.preventDefault(); z.classList.remove("on"); if (e.dataTransfer.files[0]) fn(e.dataTransfer.files[0]); };
+  $(input).onchange = e => e.target.files[0] && fn(e.target.files[0]);
+}
+drop("drop2", "scan2", async f => { try { setStatus("st2", "Loading scan…"); S.scan2 = await loadScan(f); runCalib(); } catch (e) { setStatus("st2", e.message, true); } });
+
+// ----------------------------------------------------------------- build
+function runBuild() {
+  try {
+    const n = names(), b = QTP.build(S.meas, n, params()); S.build = b;
+    const f = S.meas.ceiling ?? 1, name = ($("qname").value || "Carbon").replace(/[^\w\-]+/g, "_");
+    const q = { name, text: QTP.quadText(n, scaled(b.curves, f), [`built from ${S.meas.scan}`, `K reaches paper at ${b.info.k_paper.toFixed(1)} % (of ceiling ${Math.round(f * 100)} %)`]), round: 0 };
+    S.quads = S.quads.filter(x => x.name !== name); S.quads.unshift(q); refreshSel(); $("selQ").value = name;
+    $("warn3").innerHTML = ""; b.info.warnings.forEach(w => { const d = document.createElement("div"); d.className = "warn"; d.textContent = w; $("warn3").append(d); });
+    const pk = b.info.peaks, figs = [["Black reaches paper at", b.info.k_paper.toFixed(0) + " % K"], ["Peak K / LK / LLK", `${pk.K.toFixed(0)} / ${pk.LK.toFixed(0)} / ${pk.LLK.toFixed(0)} %`], ["Total ink peak", b.info.total_ink_peak.toFixed(0) + " %"], ["Base agreement", "± " + b.info.fit.K_consistency_rms.toFixed(3)]];
+    $("figs3").innerHTML = ""; figs.forEach(([a, v]) => { const d = document.createElement("div"); d.append(a); const bb = document.createElement("b"); bb.textContent = v; d.prepend(bb); $("figs3").append(d); });
+    const a = QTP.linspace(0, 100, 101), mo = b.info.model, ser = [];
+    for (const x of ["K", "LK", "LLK"]) { ser.push({ x: a, y: a.map(v => mo[x].A * QTP.fsat(v, mo[x].c)), color: C[x] }); const fi = b.info.fit.inks[x]; if (fi) ser.push({ x: fi.amounts, y: fi.density, color: C[x], lw: 0, dots: 3.5 }); }
+    plot($("cvDens"), { xr: [0, 100], yr: [0, 1], xt: [0, 20, 40, 60, 80, 100], yt: [0, .25, .5, .75, 1], xl: "ink %", yl: "density", series: ser, legend: [["K", "ink"], ["LK", C.LK], ["LLK", C.LLK]] });
+    const t = QTP.linspace(0, 100, 256);
+    plot($("cvCurve"), { xr: [0, 100], yr: [0, 100], xt: [0, 20, 40, 60, 80, 100], yt: [0, 25, 50, 75, 100], xl: "input %", yl: "ink %", series: ["K", "LK", "LLK"].map(x => ({ x: t, y: b.info.amt[x], color: C[x], lw: 2.5 })), legend: [["K", "ink"], ["LK", C.LK], ["LLK", C.LLK]] });
+    setStatus("st3", `Built ${name}.quad. Download it with the check target, print the check strip through it, and go to step 4.`);
+    $("dlBuild").disabled = false; $("qtext").value = q.text; mark(); save();
+  } catch (e) { setStatus("st3", e.message, true); }
+}
+$("btnBuild").onclick = runBuild;
+["pfill", "ptail", "pmargin", "plimit"].forEach(i => $(i).onchange = () => S.meas && S.build && runBuild());
+$("dlBuild").onclick = () => {
+  const q = S.quads[0], t = QTP.checkTarget();
+  offer(q.name + ".zip", zip([{ name: q.name + ".quad", data: q.text }, { name: "Check_target.tif", data: QTP.tiff16(t.data, t.W, t.H) },
+    { name: "README.txt", data: `Copy ${q.name}.quad into QuadToneRIP's 3880 curve folder and restart Print-Tool.\nPrint Check_target.tif (16-bit, 100 %, no colour management) with curve ${q.name}, same settings as the calibration target.\nExpose 5:30 / develop 2:30, dry, scan the same way, and load it in step 4.\n` }]), "st3b");
+};
+
+// ------------------------------------------------------------- linearize
+function refreshSel() { const s = $("selQ"); s.innerHTML = ""; S.quads.forEach(q => { const o = document.createElement("option"); o.value = q.name; o.textContent = q.name; s.append(o); }); }
+$("loadQ").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return; const text = await f.text();
+  try { QTP.parseQuad(text); const name = f.name.replace(/\.(quad|txt)$/i, ""); S.quads = S.quads.filter(x => x.name !== name); S.quads.unshift({ name, text, round: 0 }); refreshSel(); $("selQ").value = name; setStatus("st4", "Loaded " + f.name + "."); save(); }
+  catch (er) { setStatus("st4", "That file isn't a .quad: " + er.message, true); }
+};
+let scan4 = null;
+drop("drop4", "scan4", async f => { try { setStatus("st4", "Loading scan…"); scan4 = await loadScan(f); runCheck(); } catch (e) { setStatus("st4", e.message, true); } });
+async function runCheck(white = null) {
+  const q = S.quads.find(x => x.name === $("selQ").value);
+  if (!q) return setStatus("st4", "Choose or load the curve that printed this strip first.", true);
+  try {
+    setStatus("st4", "Reading the strip…"); await new Promise(r => setTimeout(r, 30));
+    const m = QTP.measure(scan4.L, scan4.W, scan4.H, "check", white); m.scan = scan4.name;
+    const { names: n, curves } = QTP.parseQuad(q.text), r = QTP.linearize(n, curves, m);
+    const base = q.name.replace(/_lin\d+$/, ""), round = (q.round || 0) + 1, name = `${base}_lin${round}`;
+    const text = QTP.quadText(n, r.curves, [`linearized from ${scan4.name}, printed through ${q.name}`, `error before: max ${r.info.max_error_before.toFixed(1)} L*, mean ${r.info.mean_error_before.toFixed(1)} L*`]);
+    S.lastLin = { name, text, round }; S.quads = S.quads.filter(x => x.name !== name); S.quads.unshift(S.lastLin); refreshSel(); $("selQ").value = q.name;
+    S.hist.push({ printed: q.name, max: r.info.max_error_before, mean: r.info.mean_error_before, black: r.info.black, top: r.info.top, out: name }); renderHist();
+    drawFound($("cvScan4"), scan4, m);
+    const t = QTP.linspace(0, 100, m.values.length);
+    plot($("cvLin"), { xr: [0, 100], yr: [20, 100], xt: [0, 20, 40, 60, 80, 100], yt: [20, 40, 60, 80, 100], xl: "input %", yl: "print L*", series: [{ x: t, y: r.info.target, color: "#888", dash: 1, lw: 1.5 }, { x: t, y: m.values, color: "ink", dots: 3.5, lw: 1.5 }] });
+    const u = QTP.linspace(0, 100, 256), ser = [];
+    for (const x of ["K", "LK", "LLK"]) if (curves[x]) { ser.push({ x: u, y: curves[x].map(v => v / 655.35), color: C[x], dash: 1, lw: 1.3 }); ser.push({ x: u, y: r.curves[x].map(v => v / 655.35), color: C[x], lw: 2.5 }); }
+    plot($("cvLinQ"), { xr: [0, 100], yr: [0, 100], xt: [0, 20, 40, 60, 80, 100], yt: [0, 25, 50, 75, 100], xl: "input %", yl: "ink %", series: ser, legend: [["K", "ink"], ["LK", C.LK], ["LLK", C.LLK]] });
+    $("figs4").innerHTML = ""; [["Max error", r.info.max_error_before.toFixed(1) + " L*"], ["Mean error", r.info.mean_error_before.toFixed(1) + " L*"], ["Print range", `${r.info.black.toFixed(1)} to ${r.info.top.toFixed(1)} L*`]].forEach(([a, v]) => { const d = document.createElement("div"); const b = document.createElement("b"); b.textContent = v; d.append(b, a); $("figs4").append(d); });
+    const good = r.info.max_error_before < 1.5;
+    setStatus("st4", (good ? `${q.name} is already within ${r.info.max_error_before.toFixed(1)} L*: use it. ` : `Corrected curve ${name} is ready: print the check strip through it to confirm. `) + (r.info.reaches_paper ? "" : "The top step doesn't reach paper white: lower the exposure or raise the highlight margin and rebuild.") + ` Paper white L* ${m.white_L.toFixed(1)} from ${m.white_from}.`);
+    $("dlLin").disabled = false; $("qtext").value = text; mark(); save();
+  } catch (e) { setStatus("st4", e.message, true); }
+}
+function renderHist() {
+  const tb = $("hist").tBodies[0]; tb.innerHTML = "";
+  S.hist.forEach(h => { const tr = tb.insertRow(); [h.printed, h.max.toFixed(2) + " L*", h.mean.toFixed(2) + " L*", h.black.toFixed(1), h.top.toFixed(1), h.out].forEach(v => tr.insertCell().textContent = v); });
+}
+$("dlLin").onclick = () => { const q = S.lastLin; offer(q.name + ".zip", zip([{ name: q.name + ".quad", data: q.text }]), "st4b"); };
+$("copyQ").onclick = async () => { try { await navigator.clipboard.writeText($("qtext").value); $("copyQ").textContent = "Copied"; } catch (e) { $("qtext").select(); } };
+
+
+// ------------------------------------------------------- tissue profile
+const GLUT = new Uint8ClampedArray(10001);
+for (let i = 0; i <= 10000; i++) { const L = i / 100, f = (L + 16) / 116, Y = L > 8 ? f * f * f : L / 903.3; const v = Y <= 0.0031308 ? 12.92 * Y : 1.055 * Math.pow(Y, 1 / 2.4) - 0.055; GLUT[i] = Math.round(255 * v); }
+function Lcanvas(L, w, h) { const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d"), im = g.createImageData(w, h);
+  for (let i = 0; i < w * h; i++) { const v = GLUT[Math.round(Math.min(100, Math.max(0, L[i])) * 100)], p = 4 * i; im.data[p] = im.data[p + 1] = im.data[p + 2] = v; im.data[p + 3] = 255; }
+  g.putImageData(im, 0, 0); return c; }
+function plotProfile() {
+  const p = S.profile; if (!p) return; const st = QTP.linspace(0, 100, 101);
+  const ser = [{ x: [0, 100], y: [p.used[0], p.used[100]], color: "#888", dash: 1, lw: 1.2 }, { x: st, y: p.used, color: "ink", lw: 2.5 }];
+  if (p.measured) ser.push({ x: st, y: p.measured, color: C.LK, lw: 0, dots: 2.2 });
+  plot($("cvProf"), { xr: [0, 100], yr: [20, 100], xt: [0, 20, 40, 60, 80, 100], yt: [20, 40, 60, 80, 100], xl: "step (input %)", yl: "print L*", series: ser });
+  $("dlProfCsv").disabled = false; $("btnNeg").disabled = !photo;
+}
+let scan5 = null;
+$("dlProf").onclick = () => { const t = QTP.profileTarget(); offer("Profile_chart_101.tif", new Blob([QTP.tiff16(t.data, t.W, t.H)]), "st5a"); };
+drop("drop5", "scan5", async f => { try { setStatus("st5", "Loading scan…"); scan5 = await loadScan(f); runProfile(); } catch (e) { setStatus("st5", e.message, true); } });
+async function runProfile(white = null) {
+  try {
+    setStatus("st5", "Reading the chart…"); await new Promise(r => setTimeout(r, 30));
+    const m = QTP.measureProfile(scan5.L, scan5.W, scan5.H, white); drawFound($("cvScan5"), scan5, m);
+    const used = QTP.makeProfile(m.values);
+    S.profile = { name: ($("pname").value || "profile").replace(/[^\w\-]+/g, "_"), from: scan5.name, measured: m.values, used };
+    let worst = 0; used.forEach((v, i) => worst = Math.max(worst, Math.abs(v - (used[0] + (used[100] - used[0]) * i / 100))));
+    setStatus("st5", `101 steps read (${m.orientation_votes}). Black ${used[0].toFixed(1)} L*, top ${used[100].toFixed(1)} L*, furthest from even ${worst.toFixed(1)} L*. Paper white L* ${m.white_L.toFixed(1)} from ${m.white_from}.` + (used[100] < 98.5 ? " The top step doesn't reach paper white." : ""));
+    plotProfile(); mark(); save();
+  } catch (e) { setStatus("st5", e.message, true); }
+}
+$("dlProfCsv").onclick = () => { const p = S.profile; offer(p.name + ".csv", "step,print_L,measured_L\n" + p.used.map((v, i) => `${i},${v.toFixed(3)},${p.measured ? p.measured[i].toFixed(3) : ""}`).join("\n") + "\n", "st5b"); };
+$("impProf").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try { const rows = (await f.text()).split(/\r?\n/).map(l => l.split(",")).filter(r => r.length >= 2 && !isNaN(+r[0]) && !isNaN(+r[1]) && r[0].trim() !== "");
+    if (rows.length !== 101) throw new Error(`expected 101 rows of step,L*; found ${rows.length}`);
+    const v = rows.map(r => +r[1]); S.profile = { name: f.name.replace(/\.\w+$/, ""), from: f.name, measured: rows.map(r => r[2] !== undefined && r[2] !== "" ? +r[2] : +r[1]), used: QTP.makeProfile(v) };
+    $("pname").value = S.profile.name; plotProfile(); setStatus("st5a", "Loaded " + f.name + "."); mark(); save(); }
+  catch (er) { setStatus("st5a", "Couldn't read that profile: " + er.message, true); }
+};
+
+// ------------------------------------------------------------ negatives
+let photo = null, neg = null;
+async function decodeAny(file) {
+  if (/\.tiff?$/i.test(file.name) || file.type === "image/tiff") {
+    if (!window.UTIF) throw new Error("The TIFF reader didn't load. Save the photo as PNG or JPEG instead.");
+    const buf = await file.arrayBuffer(), ifds = UTIF.decode(buf); UTIF.decodeImage(buf, ifds[0]);
+    const r = UTIF.toRGBA8(ifds[0]), w = ifds[0].width, h = ifds[0].height, c = document.createElement("canvas"); c.width = w; c.height = h;
+    c.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(r.buffer, r.byteOffset, w * h * 4), w, h), 0, 0); return c;
+  }
+  return await createImageBitmap(file);
+}
+function photoAtSize() {
+  const W = Math.round(+$("pw_in").value * 300), H = Math.round(W * photo.src.height / photo.src.width);
+  let src = photo.src, sw = src.width, sh = src.height;
+  while (sw / 2 > W) { const c = document.createElement("canvas"); c.width = Math.round(sw / 2); c.height = Math.round(sh / 2); const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(src, 0, 0, c.width, c.height); src = c; sw = c.width; sh = c.height; }
+  const c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(src, 0, 0, W, H);
+  return { W, H, L: QTP.rgbaToL(g.getImageData(0, 0, W, H).data, W, H) };
+}
+function sizeNote() { if (!photo) return; const w = +$("pw_in").value, h = w * photo.src.height / photo.src.width, up = Math.round(w * 300) > photo.src.width;
+  setStatus("st6", `${photo.name}: prints ${w.toFixed(2)} × ${h.toFixed(2)} in at 300 ppi${up ? ". The photo has fewer pixels than that, so it will be enlarged; fine detail will be soft" : ""}.` + (S.profile ? "" : " Build or load a tissue profile in step 5 first.")); }
+drop("drop6", "photo", async f => { try { photo = { src: await decodeAny(f), name: f.name }; sizeNote(); $("btnNeg").disabled = !S.profile; } catch (e) { setStatus("st6", "Couldn't open that photo: " + e.message, true); } });
+$("pw_in").onchange = sizeNote;
+$("preset").onchange = () => { const v = $("preset").value; if (v !== "custom") { const [a, b] = v.split(","); $("s18").value = a; $("s35").value = b; } };
+["s18", "s35"].forEach(i => $(i).oninput = () => $("preset").value = "custom");
+function drawPic(cv, can) { const W = cv.clientWidth, H = Math.round(W * can.height / can.width); cv.style.height = H + "px"; cv.width = W; cv.height = H; const g = cv.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(can, 0, 0, W, H); }
+function zoomAt(fx, fy) {
+  if (!neg) return; const Z = 360, x0 = Math.max(0, Math.min(neg.W - Z, Math.round(fx * neg.W - Z / 2))), y0 = Math.max(0, Math.min(neg.H - Z, Math.round(fy * neg.H - Z / 2)));
+  for (const [id, can] of [["cvZo", neg.co], ["cvZs", neg.cs]]) { const cv = $(id), W = cv.clientWidth; cv.style.height = W + "px"; cv.width = W; cv.height = W; const g = cv.getContext("2d"); g.imageSmoothingEnabled = false; g.drawImage(can, x0, y0, Z, Z, 0, 0, W, W); }
+}
+["cvOrig", "cvSim"].forEach(id => $(id).onclick = ev => { const r = $(id).getBoundingClientRect(); zoomAt((ev.clientX - r.left) / r.width, (ev.clientY - r.top) / r.height); });
+function table(el, rows) {
+  const t = $(el); t.innerHTML = ""; const head = t.createTHead().insertRow();
+  ["Part", "Area", "Median", "Mean", "5–95 %", "Fine texture kept", "Fold texture kept", ""].forEach(h => { const th = document.createElement("th"); th.textContent = h; head.append(th); });
+  const tb = t.createTBody();
+  for (const r of rows) {
+    const tr = tb.insertRow(), fk = r.fineS / Math.max(r.fineO, 1e-6), bk = r.foldS / Math.max(r.foldO, 1e-6), flag = [];
+    if (Math.abs(r.mS - r.mO) > 4 && r.mO > 40) flag.push(r.mS < r.mO ? "darker" : "lighter");
+    if (r.foldO > 1.5 && bk < 0.55) flag.push("fold texture flattened"); if (r.foldO > 1.5 && bk > 1.35) flag.push("fold texture exaggerated");
+    [r.name, (r.share * 100).toFixed(0) + " %", `${r.o50.toFixed(1)} → ${r.s50.toFixed(1)}`, `${r.mO.toFixed(1)} → ${r.mS.toFixed(1)}`, `${r.o5.toFixed(0)}–${r.o95.toFixed(0)} → ${r.s5.toFixed(0)}–${r.s95.toFixed(0)}`,
+      (fk * 100).toFixed(0) + " %", (bk * 100).toFixed(0) + " %", flag.join(", ")].forEach(v => tr.insertCell().textContent = v);
+  }
+}
+$("btnNeg").onclick = async () => {
+  if (!photo || !S.profile) return; $("btnNeg").disabled = true;
+  try {
+    const prog = (m, p) => { setStatus("st6", m + "…"); $("bar").style.width = Math.round(p * 100) + "%"; };
+    prog("Resizing to print size", 0.01); await new Promise(r => setTimeout(r, 30));
+    const ph = photoAtSize();
+    const o = { s18: +$("s18").value, s35: +$("s35").value, gain: +$("gain").value, spread_mm: +$("spread").value };
+    const r = await QTP.makeNegative(ph.L, ph.W, ph.H, S.profile.used, o, prog);
+    prog("Comparing part by part", 0.97); await new Promise(rr => setTimeout(rr, 20));
+    const c = QTP.compare(ph.L, r.sim, ph.W, ph.H);
+        neg = { W: ph.W, H: ph.H, steps: r.steps, co: Lcanvas(ph.L, ph.W, ph.H), cs: Lcanvas(r.sim, ph.W, ph.H), name: photo.name.replace(/\.\w+$/, "").replace(/[^\w\-]+/g, "_") };
+    drawPic($("cvOrig"), neg.co); drawPic($("cvSim"), neg.cs); zoomAt(0.5, 0.5);
+    table("tTone", c.byTone); table("tPlace", c.byPlace);
+    const blk = S.profile.used[0], deep = c.byTone.find(x => x.name === "Deep shadows");
+    $("warn6").innerHTML = "";
+    if (deep && deep.share > 0.02) { const d = document.createElement("div"); d.className = "warn"; d.textContent = `${(deep.share * 100).toFixed(0)} % of this image is darker than L* 15, and the tissue's black is L* ${blk.toFixed(1)}. Those areas print as the tissue's black; only more pigment in the tissue can go deeper.`; $("warn6").append(d); }
+    $("bar").style.width = "100%"; setStatus("st6", `Negative ready: ${ph.W} × ${ph.H} px, ${(ph.W / 300).toFixed(2)} × ${(ph.H / 300).toFixed(2)} in at 300 ppi, profile ${S.profile.name}.`);
+    $("dlNeg").disabled = false; $("dlSim").disabled = false;
+  } catch (e) { setStatus("st6", e.message, true); }
+  $("btnNeg").disabled = false;
+};
+$("dlNeg").onclick = () => { const a = QTP.negative16(neg.steps, neg.W, neg.H, $("mirror").value === "1"); offer(`${neg.name}_negative.tif`, new Blob([QTP.tiff16(a, neg.W, neg.H)]), "st6b"); };
+$("dlSim").onclick = () => neg.cs.toBlob(b => offer(`${neg.name}_simulation.png`, b, "st6b"), "image/png");
+
+// ------------------------------------------------------------- settings
+$("tpl").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try { const { names: n } = QTP.parseQuad(await f.text()); $("chan").value = n.join(","); setStatus("chanStatus", `Channel order from ${f.name}: ${n.join(", ")}.`, !["K", "LK", "LLK"].every(c => n.includes(c))); previewTarget(); save(); }
+  catch (er) { setStatus("chanStatus", "Couldn't read that .quad: " + er.message, true); }
+};
+$("chan").onchange = () => { previewTarget(); save(); }; $("ceil").onchange = save;
+function mark() { const a = [...$("steps").children]; a[1].classList.toggle("done", !!S.meas); a[2].classList.toggle("done", !!S.build); a[3].classList.toggle("done", S.hist.length > 0); a[4].classList.toggle("done", !!S.profile); }
+$("exp").onclick = () => offer("qtp_session.json", JSON.stringify({ profile: S.profile, meas: S.meas, quads: S.quads, hist: S.hist, chan: $("chan").value, ceil: $("ceil").value, params: params(), qname: $("qname").value }, null, 1), "stS");
+$("imp").onchange = async e => { const f = e.target.files[0]; if (!f) return; try { restore(JSON.parse(await f.text())); setStatus("stS", "Session loaded."); save(); } catch (er) { setStatus("stS", "Couldn't read that session: " + er.message, true); } };
+function restore(d) {
+  if (!d) return; if (d.chan) $("chan").value = d.chan; if (d.ceil) $("ceil").value = d.ceil; if (d.qname) $("qname").value = d.qname;
+  if (d.params) { $("pfill").value = Math.round(d.params.fill * 100); $("ptail").value = Math.round(d.params.tail * 100); $("pmargin").value = Math.round((d.params.margin - 1) * 100); $("plimit").value = d.params.light_limit; }
+  S.quads = d.quads || []; S.hist = d.hist || []; if (d.profile) { S.profile = d.profile; $("pname").value = d.profile.name; plotProfile(); } refreshSel(); renderHist();
+  if (d.meas) { S.meas = d.meas; plotMeas(S.meas); $("btnBuild").disabled = false; setStatus("st2", `Using the saved calibration from ${d.meas.scan}. Load a new scan to replace it.`); runBuild(); if (S.quads.length) { $("selQ").value = S.quads[0].name; } }
+  mark();
+}
+try { restore(JSON.parse(localStorage.getItem(KEY))); } catch (e) {}
+previewTarget();
+new ResizeObserver(() => { previewTarget(); }).observe($("cvTarget").parentElement);
+}
+</script>
+</body>
+</html>

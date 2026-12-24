@@ -1,4 +1,5 @@
 ---
+project: true
 title: "On This Night Form Lost Meaning"
 category: "Fine Art"
 featured_image: "https://res.cloudinary.com/dlkw3mpf3/image/upload/v1759236298/000124390010-positive_oofnyk.jpg"

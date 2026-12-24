@@ -552,3 +552,113 @@ main {
   background: #ffffff;
   color: var(--primary-color);
 }
+
+/* Alternative processes section */
+.process-page {
+  padding: 120px 0 80px;
+}
+.breadcrumb {
+  font-size: 0.9rem;
+  color: var(--secondary-color);
+  margin-bottom: 1.5rem;
+}
+.breadcrumb a {
+  color: var(--secondary-color);
+  text-decoration: none;
+  border-bottom: 1px solid var(--border-color);
+}
+.breadcrumb a:hover {
+  color: var(--primary-color);
+}
+.process-page .page-title {
+  font-size: 3rem;
+  font-weight: 300;
+  letter-spacing: -0.02em;
+  margin-bottom: 1rem;
+  color: var(--primary-color);
+}
+.process-page .page-lead {
+  font-size: 1.2rem;
+  color: var(--secondary-color);
+  max-width: 680px;
+  margin-bottom: 3rem;
+}
+.process-prose {
+  max-width: 720px;
+}
+.process-prose h2 {
+  font-size: 1.75rem;
+  font-weight: 300;
+  margin: 2.5rem 0 0.75rem;
+  color: var(--primary-color);
+}
+.process-prose p,
+.process-prose li {
+  margin-bottom: 0.9rem;
+}
+.process-prose ol,
+.process-prose ul {
+  padding-left: 1.4rem;
+}
+.process-prose a {
+  color: var(--primary-color);
+}
+.process-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 24px;
+  margin: 2rem 0;
+}
+.process-card {
+  display: block;
+  border: 1px solid var(--border-color);
+  padding: 28px;
+  text-decoration: none;
+  color: var(--text-color);
+  transition: border-color 0.3s ease;
+}
+.process-card:hover {
+  border-color: var(--primary-color);
+}
+.process-card h3 {
+  font-size: 1.4rem;
+  font-weight: 300;
+  color: var(--primary-color);
+  margin-bottom: 0.5rem;
+}
+.process-card p {
+  color: var(--secondary-color);
+  margin: 0;
+}
+.process-card .card-more {
+  display: inline-block;
+  margin-top: 1rem;
+  color: var(--primary-color);
+  font-size: 0.95rem;
+}
+@media (max-width: 768px) {
+  .process-page .page-title { font-size: 2.2rem; }
+}
+.process-page .page-title,
+.process-page .page-lead {
+  text-align: left;
+}
+.process-toc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: -1.5rem 0 2.5rem;
+  padding-bottom: 1.5rem;
+  border-bottom: 1px solid var(--border-color);
+}
+.process-toc a {
+  color: var(--secondary-color);
+  text-decoration: none;
+  font-size: 0.95rem;
+}
+.process-toc a:hover {
+  color: var(--primary-color);
+}
+.process-prose h2 {
+  scroll-margin-top: 90px;
+}

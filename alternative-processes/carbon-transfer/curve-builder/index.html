@@ -2,7 +2,9 @@
 layout: default
 title: Curve Builder
 description: "Three-ink QuadToneRIP curve builder and negative maker for carbon transfer printing."
-permalink: /curve-builder/
+permalink: /alternative-processes/carbon-transfer/curve-builder/
+redirect_from:
+  - /curve-builder/
 ---
 {% raw %}
 <style>
@@ -10,6 +12,9 @@ permalink: /curve-builder/
 .qtp{color:var(--text-color);}
 .qtp *{min-width:0}
 .qtp .qtp-hero{padding:110px 0 40px;background:var(--light-gray);text-align:center}
+.qtp .qtp-crumb{font-size:.9rem;color:var(--secondary-color);margin-bottom:1.25rem}
+.qtp .qtp-crumb a{color:var(--secondary-color);text-decoration:none;border-bottom:1px solid var(--border-color)}
+.qtp .qtp-intro ul.how{padding-left:20px}
 .qtp .page-title{font-size:3rem;font-weight:300;letter-spacing:-0.02em;margin-bottom:1rem;color:var(--primary-color)}
 .qtp .page-subtitle{color:var(--secondary-color);font-size:1.125rem;max-width:640px;margin:0 auto 1.5rem}
 @media (max-width:768px){.qtp .page-title{font-size:2.2rem}}
@@ -55,22 +60,45 @@ permalink: /curve-builder/
 
 
 <section class="qtp-hero"><div class="container">
+<nav class="qtp-crumb"><a href="/alternative-processes/">Alternative Processes</a> / <a href="/alternative-processes/carbon-transfer/">Carbon Transfer</a> / Curve Builder</nav>
 <h1 class="page-title">Curve Builder</h1>
 <p class="page-subtitle">Three-ink QuadToneRIP curves for carbon transfer digital negatives. Builds a .quad for K, LK and LLK from scans of your own prints, then makes tone-matched negatives.</p>
 <p id="instRow" hidden style="margin-top:14px"><button id="inst" class="ghost">Install as a Mac app</button></p>
 <nav class="steps" id="steps"><a href="#s1">1 Print target</a><a href="#s2">2 Read calibration</a><a href="#s3">3 Build curve</a><a href="#s4">4 Linearize</a><a href="#s5">5 Tissue profile</a><a href="#s6">6 Make negatives</a></nav>
 </div></section>
 
+
+<section class="qtp-step qtp-intro"><div class="container">
+<h2>What this does</h2>
+<p class="lead">Carbon tissue turns negative density into print tone over a narrow, steep range, and that range changes with every tissue batch, exposure and paper. This tool measures your own tissue and printer from flatbed scans, builds a QuadToneRIP curve that splits each tone across black (K), light black (LK) and light light black (LLK) ink, and corrects it until the print steps evenly from the tissue's black to paper white. Then it makes negatives from your photographs that are tone-matched to that tissue.</p>
+<div class="grid2">
+<div class="card"><h3>You'll need</h3><ul class="how">
+<li>An Epson printer with three grey inks that QuadToneRIP supports (3880, 3800, R2880, R3000, P600 and similar), with QuadToneRIP installed.</li>
+<li>On a Mac, Roy Harrington's Print-Tool, to print the targets without colour management.</li>
+<li>Inkjet transparency film, your carbon tissue and sized final paper, and your usual UV exposure unit.</li>
+<li>A flatbed scanner. Scan every print dry, with the same settings each time and no auto adjustments.</li>
+</ul></div>
+<div class="card"><h3>The sequence</h3><ol class="how">
+<li><b>Print target:</b> one film and one tissue with ramps for each ink.</li>
+<li><b>Read calibration:</b> load the scan; the strips are found and measured.</li>
+<li><b>Build curve:</b> the ink split is fitted from the measurements.</li>
+<li><b>Linearize:</b> print a 21-step strip through the curve and correct it, usually one or two rounds.</li>
+<li><b>Tissue profile:</b> print a 101-step chart through the final curve.</li>
+<li><b>Make negatives:</b> load a photo and get a negative plus a simulation of the print.</li>
+</ol></div>
+</div>
+<p><small>Keep the film, ink, exposure, development and paper sizing fixed through steps 1 to 5; changing any of them means starting again. Nothing leaves your browser: images and measurements are processed on this page and kept only in this browser.</small></p>
+</div></section>
 <section class="qtp-step" id="s0"><div class="container">
 <div class="row">
-<label class="f">Printer channel order (from your QuadToneRIP 3880 .quad)
+<label class="f">Printer channel order (from your printer's QuadToneRIP .quad)
 <input id="chan" value="K,C,M,Y,LC,LM,LK,LLK" size="34"></label>
 <label class="f">Read it from a .quad
 <input type="file" id="tpl" accept=".quad,.txt"></label>
 <label class="f">Ink ceiling for all curves (%)
 <input type="number" id="ceil" value="100" min="20" max="100" step="5"></label>
 </div>
-<p class="status" id="chanStatus"><small>Load any 3880 .quad from your QuadToneRIP folder so the channel order is exactly your version's. The ceiling scales every curve; lower it only if the full-ink patches pool or stay wet on the film.</small></p>
+<p class="status" id="chanStatus"><small>Load any .quad for your printer from your QuadToneRIP folder so the channel order is exactly your version's. The default is the order used by 8-ink K3 printers such as the 3880. The ceiling scales every curve; lower it only if the full-ink patches pool or stay wet on the film.</small></p>
 </div></section>
 
 <section class="qtp-step" id="s1"><div class="container">
@@ -78,10 +106,10 @@ permalink: /curve-builder/
 <p class="lead">One film, one tissue. A black ramp, plus light black and light light black ramps printed over six black bases so the light inks land where the tissue responds. Frame lines and squares print at full black so the strips can be found in the scan.</p>
 <div class="grid2">
 <div class="card"><h3>Print and expose</h3><ol class="how">
-<li>Unzip. Copy <b>Calib.quad</b> into QuadToneRIP's 3880 curve folder, next to the other 3880 .quad files, and restart Print-Tool.</li>
+<li>Unzip. Copy <b>Calib.quad</b> into QuadToneRIP's curve folder for your printer, next to its other .quad files, then rerun that printer's install step and restart your printing app (Print-Tool on a Mac).</li>
 <li>Print <b>Calib_target.tif</b> (16-bit, 8.2 × 7.9 in) with curve Calib, 100 % scale, no colour management, in normal mode (not Calibration Mode). Use the resolution, direction, film and mirroring you'll use for negatives.</li>
 <li>Check the film before using tissue: the bars and squares should be dense and dry, with no pooling.</li>
-<li>Expose with your usual taped border, 5:30, develop 2:30, then warm wash. Let it dry fully.</li>
+<li>Expose and develop with your normal exposure time and development, with an unexposed border masked off (tape works). Let the print dry fully.</li>
 <li>Scan the whole print, including the tape border, at 300 to 600 dpi with your usual scan settings and auto adjustments off. Save as PNG, TIFF or high-quality JPEG.</li>
 </ol></div>
 <div class="card"><h3>Files</h3>
@@ -107,7 +135,7 @@ permalink: /curve-builder/
 <h2>3 · Build the curve</h2>
 <p class="lead">Fits each ink's density from the measurements (the light inks are read against the black ramp at several bases, with densities adding up), then splits the tones so LLK carries the print's shadows, LK the middle and K the highlights. Tones are placed so the predicted print is already close to even before linearization.</p>
 <div class="row">
-<label class="f">Curve name<input id="qname" value="Carbon_530"></label>
+<label class="f">Curve name<input id="qname" value="Carbon_curve"></label>
 <label class="f">Light-ink fill (%)<input type="number" id="pfill" value="90" min="40" max="100" step="5"></label>
 <label class="f">Light-ink tail (%)<input type="number" id="ptail" value="25" min="0" max="80" step="5"></label>
 <label class="f">Highlight margin (%)<input type="number" id="pmargin" value="8" min="0" max="30" step="1"></label>
@@ -159,7 +187,7 @@ permalink: /curve-builder/
 <div class="card"><h3>What was found</h3><canvas id="cvScan5" aria-label="Chart scan with strips found"></canvas><small>Click the tape border to set paper white by hand.</small></div>
 <div class="card"><h3>Profile: step → print L*</h3><canvas id="cvProf" data-h="340" aria-label="Tissue profile"></canvas><small>Dots measured (veil removed), line used. Dashed: perfectly even.</small></div>
 </div>
-<p class="row" style="margin-top:16px"><label class="f">Profile name<input id="pname" value="3880_530_profile"></label><button class="ghost" id="dlProfCsv" disabled>Download profile (.csv)</button></p>
+<p class="row" style="margin-top:16px"><label class="f">Profile name<input id="pname" value="tissue_profile"></label><button class="ghost" id="dlProfCsv" disabled>Download profile (.csv)</button></p>
 <p class="status" id="st5b"></p>
 </div></section>
 
@@ -765,11 +793,11 @@ async function offer(filename, blob, statusId) {
 }
 const README_CAL = `qtp_lite calibration target
 
-1. Copy Calib.quad into QuadToneRIP's 3880 curve folder (next to the other 3880 .quad files). Restart Print-Tool.
+1. Copy Calib.quad into QuadToneRIP's curve folder for your printer (next to its other .quad files). Rerun that printer's install step and restart your printing app (Print-Tool on a Mac).
 2. Print Calib_target.tif with curve Calib: 16-bit, 100 % scale, no colour management, normal mode (not Calibration Mode),
    same resolution / direction / film / mirroring as your negatives.
 3. Check the film: bars and squares dense and dry, no pooling. If they pool, lower the ink ceiling in the app and reprint (film only).
-4. Expose with taped border, 5:30, develop 2:30, warm wash, dry fully.
+4. Expose and develop with your normal settings, with an unexposed border masked off (tape works). Dry fully.
 5. Scan the whole print including the tape border, 300-600 dpi, same settings every time, no auto adjustments.
 `;
 
@@ -896,7 +924,7 @@ $("btnBuild").onclick = runBuild;
 $("dlBuild").onclick = () => {
   const q = S.quads[0], t = QTP.checkTarget();
   offer(q.name + ".zip", zip([{ name: q.name + ".quad", data: q.text }, { name: "Check_target.tif", data: QTP.tiff16(t.data, t.W, t.H) },
-    { name: "README.txt", data: `Copy ${q.name}.quad into QuadToneRIP's 3880 curve folder and restart Print-Tool.\nPrint Check_target.tif (16-bit, 100 %, no colour management) with curve ${q.name}, same settings as the calibration target.\nExpose 5:30 / develop 2:30, dry, scan the same way, and load it in step 4.\n` }]), "st3b");
+    { name: "README.txt", data: `Copy ${q.name}.quad into QuadToneRIP's curve folder for your printer, rerun its install step and restart your printing app.\nPrint Check_target.tif (16-bit, 100 %, no colour management) with curve ${q.name}, same settings as the calibration target.\nExpose and develop exactly as for the calibration target, dry, scan the same way, and load it in step 4.\n` }]), "st3b");
 };
 
 // ------------------------------------------------------------- linearize

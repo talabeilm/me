@@ -14,7 +14,7 @@ layout: default
       
       {% if page.featured_image %}
       <div class="project-hero">
-        <img src="{{ page.featured_image }}" alt="{{ page.title }}" class="project-hero-image">
+        <img src="{{ page.featured_image | relative_url }}" alt="{{ page.title }}" class="project-hero-image">
       </div>
       {% endif %}
     </header>
@@ -31,7 +31,7 @@ layout: default
           <div class="gallery-grid">
             {% for image in page.gallery %}
             <div class="gallery-item">
-              <img src="{{ image.url }}" alt="{{ image.alt }}" loading="lazy">
+              <img src="{{ image.url | relative_url }}" alt="{{ image.alt }}" loading="lazy">
             </div>
             {% endfor %}
           </div>

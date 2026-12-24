@@ -1,7 +1,7 @@
 ---
 title: "Pieces of a Man"
 category: "Portrait"
-featured_image: "https://adeslab.pixieset.com/share/69153013e9289"
+featured_image: "https://res.cloudinary.com/dlkw3mpf3/image/upload/v1762995587/000125110007-positive_zr6okb.jpg"
 client: "Personal"
 date: 2025-05-12
 location: "Outdoors"

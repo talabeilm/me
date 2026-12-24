@@ -1,4 +1,5 @@
 ---
+project: true
 title: "This Grief Hangs Heavy Like A Shroud"
 category: "Personal Project"
 featured_image: "https://res.cloudinary.com/dlkw3mpf3/image/upload/v1762985743/hanging_by_a_thread_ademola_hlwcox.jpg"

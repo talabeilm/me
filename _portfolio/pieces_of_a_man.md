@@ -1,4 +1,5 @@
 ---
+project: true
 title: "Pieces of a Man"
 category: "Portrait"
 featured_image: "https://res.cloudinary.com/dlkw3mpf3/image/upload/v1762995587/000125110007-positive_zr6okb.jpg"

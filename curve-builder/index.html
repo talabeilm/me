@@ -1,68 +1,67 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Three-ink curve builder</title>
-<meta name="claude:search" content="A browser tool that builds QuadToneRIP curves for digital negatives, splitting black, light black and light light black ink on an Epson printer. You print a calibration target, load a scan of the print, and it measures the patches, builds a .quad curve and linearizes it from a check strip. Similar to QuadToneProfiler for alternative photographic processes such as carbon transfer.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+---
+layout: default
+title: Curve Builder
+description: "Three-ink QuadToneRIP curve builder and negative maker for carbon transfer printing."
+permalink: /curve-builder/
+---
+{% raw %}
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1513);--ink:light-dark(#14201d,#e8efec);--mute:light-dark(#5b6b66,#9aaba5);--line:light-dark(#dfe6e3,#25332f);--card:light-dark(#f5f8f7,#15201d);--green:#00463c;--lime:#e6f5c8;--coral:#ff6f59;--acc:light-dark(#00463c,#bfe89a)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
-h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;line-height:1.1;margin:0}
-button,.btn{font:600 15px Inter,sans-serif;min-height:44px;padding:0 18px;border-radius:8px;border:1px solid var(--acc);background:var(--acc);color:light-dark(#fff,#0e1513);cursor:pointer}
-button.ghost{background:transparent;color:var(--acc)}button:disabled{opacity:.4;cursor:not-allowed}
-button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
-input,select{font:16px Inter,sans-serif;min-height:44px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
-canvas{display:block;width:100%}
-.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+:root{--ink:#333333;--mute:#666666;--line:#e0e0e0;--card:#f5f5f5;--acc:#000000;--coral:#ff6719}
+.qtp{color:var(--text-color);}
+.qtp *{min-width:0}
+.qtp .qtp-hero{padding:110px 0 40px;background:var(--light-gray);text-align:center}
+.qtp .page-title{font-size:3rem;font-weight:300;letter-spacing:-0.02em;margin-bottom:1rem;color:var(--primary-color)}
+.qtp .page-subtitle{color:var(--secondary-color);font-size:1.125rem;max-width:640px;margin:0 auto 1.5rem}
+@media (max-width:768px){.qtp .page-title{font-size:2.2rem}}
+.qtp .steps{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.qtp .steps a{color:var(--primary-color);text-decoration:none;border:1px solid var(--primary-color);padding:6px 14px;font-size:14px}
+.qtp .steps a.done{background:var(--primary-color);color:#fff}
+.qtp section.qtp-step{padding:48px 0;border-bottom:1px solid var(--border-color)}
+.qtp h2{font-size:2rem;font-weight:300;letter-spacing:-0.02em;margin-bottom:.5rem;color:var(--primary-color)}
+.qtp h3{font-size:1.05rem;font-weight:500;margin-bottom:.5rem;color:var(--primary-color)}
+.qtp .lead{color:var(--secondary-color);max-width:70ch;margin:0 0 1.25rem}
+.qtp p{margin:.4rem 0}
+.qtp button{font:500 15px inherit;font-family:inherit;min-height:44px;padding:0 22px;border:2px solid var(--primary-color);background:var(--primary-color);color:#fff;cursor:pointer;transition:all .3s ease}
+.qtp button:hover:not(:disabled){background:transparent;color:var(--primary-color)}
+.qtp button.ghost{background:transparent;color:var(--primary-color)}
+.qtp button.ghost:hover:not(:disabled){background:var(--primary-color);color:#fff}
+.qtp button:disabled{opacity:.35;cursor:not-allowed}
+.qtp button:focus-visible,.qtp input:focus-visible,.qtp select:focus-visible{outline:2px solid var(--accent-color);outline-offset:2px}
+.qtp input,.qtp select{font:16px inherit;font-family:inherit;min-height:44px;padding:6px 10px;border:1px solid var(--border-color);background:#fff;color:var(--text-color)}
+.qtp input[type=file]{border:0;padding:6px 0}
+.qtp canvas{display:block;width:100%}
+.qtp .row{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
+.qtp .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:20px;margin-top:18px}
+.qtp .card{background:#fff;border:1px solid var(--border-color);padding:18px}
+.qtp ol.how{margin:0;padding-left:20px;max-width:75ch}.qtp ol.how li{margin:5px 0}
+.qtp label.f{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--secondary-color)}
+.qtp .status{font-size:15px;margin-top:12px;min-height:1.5em}
+.qtp .status.err{color:#c0392b;font-weight:600}
+.qtp .warn{border-left:3px solid var(--accent-color);padding:8px 12px;background:var(--substack-light);margin:10px 0}
+.qtp .figs{display:flex;flex-wrap:wrap;gap:12px 28px;margin:12px 0}
+.qtp .figs div{font-size:14px;color:var(--secondary-color)}
+.qtp .figs b{display:block;font-size:1.6rem;font-weight:300;color:var(--primary-color)}
+.qtp textarea{width:100%;height:120px;font:12px ui-monospace,monospace;background:var(--light-gray);border:1px solid var(--border-color)}
+.qtp .drop{border:1px dashed #bbb;padding:18px;text-align:center;color:var(--secondary-color);background:var(--light-gray)}
+.qtp .drop.on{border-color:var(--primary-color);color:var(--primary-color)}
+.qtp table{border-collapse:collapse;font-size:14px;width:100%}
+.qtp td,.qtp th{border-bottom:1px solid var(--border-color);padding:6px 8px;text-align:left}
+.qtp .scroll{overflow-x:auto}
+.qtp small{color:var(--secondary-color)}
+.qtp summary{cursor:pointer;color:var(--secondary-color)}
+@media (prefers-reduced-motion:reduce){.qtp *{transition:none!important}}
 </style>
-</head>
-<body>
+<div class="qtp">
 
-<style>
-header{background:var(--green);color:#fff;padding:28px 0 22px}
-header h1{font-size:clamp(32px,5vw,48px)}
-header p{margin:8px 0 0;color:var(--lime);max-width:68ch}
-.steps{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
-.steps a{color:#fff;text-decoration:none;border:1px solid #ffffff55;border-radius:999px;padding:6px 14px;font-size:14px}
-.steps a.done{background:var(--lime);color:var(--green);border-color:var(--lime)}
-</style>
-<header><div class="wrap">
-<h1>Three-ink curve builder</h1>
-<p>Builds a QuadToneRIP .quad for K, LK and LLK from scans of your own prints: calibration target, ink split, then linearization from a 21-step check strip.</p>
-<p id="instRow" hidden style="margin-top:14px"><button id="inst" style="background:var(--lime);color:var(--green);border-color:var(--lime)">Install as a Mac app</button></p>
+
+<section class="qtp-hero"><div class="container">
+<h1 class="page-title">Curve Builder</h1>
+<p class="page-subtitle">Three-ink QuadToneRIP curves for carbon transfer digital negatives. Builds a .quad for K, LK and LLK from scans of your own prints, then makes tone-matched negatives.</p>
+<p id="instRow" hidden style="margin-top:14px"><button id="inst" class="ghost">Install as a Mac app</button></p>
 <nav class="steps" id="steps"><a href="#s1">1 Print target</a><a href="#s2">2 Read calibration</a><a href="#s3">3 Build curve</a><a href="#s4">4 Linearize</a><a href="#s5">5 Tissue profile</a><a href="#s6">6 Make negatives</a></nav>
-</div></header>
+</div></section>
 
-<style>
-section{border-bottom:1px solid var(--line);padding:32px 0}
-section h2{font-size:28px;margin-bottom:6px}
-.lead{color:var(--mute);max-width:70ch;margin:0 0 18px}
-.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
-.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:20px;margin-top:18px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
-.card h3{font-size:17px;margin-bottom:8px}
-ol.how{margin:0;padding-left:20px;max-width:75ch}ol.how li{margin:4px 0}
-label.f{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mute)}
-.status{font-size:15px;margin-top:12px;min-height:1.5em}
-.status.err{color:var(--coral);font-weight:600}
-.warn{border-left:4px solid var(--coral);padding:8px 12px;background:light-dark(#fff1ee,#2a1a17);margin:10px 0;border-radius:0 8px 8px 0}
-.figs{display:flex;flex-wrap:wrap;gap:12px 28px;margin:12px 0}
-.figs div{font-size:14px;color:var(--mute)}.figs b{display:block;font:700 26px "Inter Tight",sans-serif;color:var(--ink)}
-textarea{width:100%;height:120px;font:12px ui-monospace,monospace;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px}
-.drop{border:2px dashed var(--line);border-radius:12px;padding:18px;text-align:center;color:var(--mute)}
-.drop.on{border-color:var(--acc);color:var(--acc)}
-table{border-collapse:collapse;font-size:14px;width:100%}td,th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left}
-.scroll{overflow-x:auto}
-small{color:var(--mute)}
-</style>
-
-<section id="s0"><div class="wrap">
+<section class="qtp-step" id="s0"><div class="container">
 <div class="row">
 <label class="f">Printer channel order (from your QuadToneRIP 3880 .quad)
 <input id="chan" value="K,C,M,Y,LC,LM,LK,LLK" size="34"></label>
@@ -74,7 +73,7 @@ small{color:var(--mute)}
 <p class="status" id="chanStatus"><small>Load any 3880 .quad from your QuadToneRIP folder so the channel order is exactly your version's. The ceiling scales every curve; lower it only if the full-ink patches pool or stay wet on the film.</small></p>
 </div></section>
 
-<section id="s1"><div class="wrap">
+<section class="qtp-step" id="s1"><div class="container">
 <h2>1 · Print the calibration target</h2>
 <p class="lead">One film, one tissue. A black ramp, plus light black and light light black ramps printed over six black bases so the light inks land where the tissue responds. Frame lines and squares print at full black so the strips can be found in the scan.</p>
 <div class="grid2">
@@ -93,7 +92,7 @@ small{color:var(--mute)}
 </div></div>
 </div></section>
 
-<section id="s2"><div class="wrap">
+<section class="qtp-step" id="s2"><div class="container">
 <h2>2 · Read the calibration scan</h2>
 <p class="lead">Drop the scan here. The strips are found automatically, whichever way the scan is mirrored or rotated, and the sizing veil is removed using the unexposed tape border as paper white. Click the tape border on the preview to set paper white by hand.</p>
 <div class="drop" id="drop2"><input type="file" id="scan2" accept="image/*,.tif,.tiff"> <div>or drop the scan file here</div></div>
@@ -104,7 +103,7 @@ small{color:var(--mute)}
 </div>
 </div></section>
 
-<section id="s3"><div class="wrap">
+<section class="qtp-step" id="s3"><div class="container">
 <h2>3 · Build the curve</h2>
 <p class="lead">Fits each ink's density from the measurements (the light inks are read against the black ramp at several bases, with densities adding up), then splits the tones so LLK carries the print's shadows, LK the middle and K the highlights. Tones are placed so the predicted print is already close to even before linearization.</p>
 <div class="row">
@@ -125,7 +124,7 @@ small{color:var(--mute)}
 <p class="status" id="st3b"></p>
 </div></section>
 
-<section id="s4"><div class="wrap">
+<section class="qtp-step" id="s4"><div class="container">
 <h2>4 · Linearize</h2>
 <p class="lead">Print <b>Check_target.tif</b> through the curve, expose and scan it the same way, and load the scan here. A corrected curve makes the print step evenly in L* from your tissue black to paper. Repeat with each new curve until the error is small, usually after one or two rounds.</p>
 <div class="row">
@@ -149,7 +148,7 @@ small{color:var(--mute)}
 </div></section>
 
 
-<section id="s5"><div class="wrap">
+<section class="qtp-step" id="s5"><div class="container">
 <h2>5 · Tissue profile</h2>
 <p class="lead">Once the check strip is even, print the 101-step chart through the final curve and scan it the same way. That gives the exact print tone of every step, which the negative maker uses. Rebuild it whenever the tissue batch, exposure, development or paper sizing changes.</p>
 <div class="row"><button id="dlProf">Download 101-step chart (.tif)</button><label class="f">or load a saved profile (.csv)<input type="file" id="impProf" accept=".csv,.txt"></label></div>
@@ -164,7 +163,7 @@ small{color:var(--mute)}
 <p class="status" id="st5b"></p>
 </div></section>
 
-<section id="s6"><div class="wrap">
+<section class="qtp-step" id="s6"><div class="container">
 <h2>6 · Make a negative</h2>
 <p class="lead">Built at final print size, 300 ppi. The image is split into a smooth base and fine detail. The base is mapped onto the tissue's range with the shadows eased into its black, and the detail is added back scaled by the local tone slope. The step map is then corrected for light spread under the film, and the print is simulated with paper shown as white.</p>
 <div class="drop" id="drop6"><input type="file" id="photo" accept="image/*,.tif,.tiff"> <div>Drop the photo here</div></div>
@@ -198,7 +197,7 @@ small{color:var(--mute)}
 <li>Expose and develop exactly as for the 101-step chart. A dry scan of the print can be compared with the simulation.</li>
 </ol></div>
 </div></section>
-<section><div class="wrap">
+<section class="qtp-step"><div class="container">
 <div class="row"><button class="ghost" id="exp">Save session (.json)</button><label class="f">Load a saved session<input type="file" id="imp" accept=".json"></label></div>
 <p class="status" id="stS"><small>Measurements and curves are also kept in this browser between visits.</small></p>
 </div></section>
@@ -1065,5 +1064,6 @@ previewTarget();
 new ResizeObserver(() => { previewTarget(); }).observe($("cvTarget").parentElement);
 }
 </script>
-</body>
-</html>
+
+</div>
+{% endraw %}

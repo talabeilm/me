@@ -27,7 +27,7 @@ permalink: /portfolio/
         <a href="{{ project.url | relative_url }}" class="portfolio-link">
           <div class="portfolio-image-container">
             <img 
-              src="{{ project.featured_image }}" 
+              src="{{ project.featured_image | relative_url }}" 
               alt="{{ project.title }}"
               class="portfolio-image"
               loading="lazy"

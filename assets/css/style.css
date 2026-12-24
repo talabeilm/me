@@ -516,3 +516,39 @@ main {
 .site-footer {
   flex-shrink: 0;
 }
+
+/* Home banner */
+.hero.hero-banner {
+  background:
+    linear-gradient(rgba(0, 0, 0, 0.45), rgba(0, 0, 0, 0.15) 60%, rgba(0, 0, 0, 0.25)),
+    url("../images/home-banner.jpg") center 35% / cover no-repeat;
+  align-items: flex-start;
+  padding-top: 13vh;
+}
+@media (max-width: 768px) {
+  .hero.hero-banner {
+    background-position: 30% 70%;
+    padding-top: 14vh;
+  }
+}
+.hero-banner .hero-title,
+.hero-banner .hero-subtitle {
+  color: #ffffff;
+}
+.hero-banner .btn-primary {
+  background: #ffffff;
+  border-color: #ffffff;
+  color: var(--primary-color);
+}
+.hero-banner .btn-primary:hover {
+  background: transparent;
+  color: #ffffff;
+}
+.hero-banner .btn-secondary {
+  border-color: #ffffff;
+  color: #ffffff;
+}
+.hero-banner .btn-secondary:hover {
+  background: #ffffff;
+  color: var(--primary-color);
+}

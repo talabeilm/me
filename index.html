@@ -4,12 +4,12 @@ title: Home
 ---
 
 <!-- Hero Section -->
-<section class="hero">
+<section class="hero hero-banner">
   <div class="hero-content">
     <h1 class="hero-title">{{ site.title | default: "Your Name" }}</h1>
     <p class="hero-subtitle">{{ site.description | default: "Photography & Visual Storytelling" }}</p>
     <div class="hero-cta">
-      <a href="{{ '/portfolio' | relative_url }}" class="btn btn-primary">View Portfolio</a>
+      <a href="{{ '/projects/' | relative_url }}" class="btn btn-primary">View Projects</a>
       <a href="#contact" class="btn btn-secondary">Inquire Here</a>
     </div>
   </div>
@@ -40,7 +40,7 @@ title: Home
       {% endfor %}
     </div>
     <div class="section-cta">
-      <a href="{{ '/portfolio/' | relative_url }}" class="btn btn-outline">View All Work</a>
+      <a href="{{ '/projects/' | relative_url }}" class="btn btn-outline">View Projects</a>
     </div>
   </div>
 </section>

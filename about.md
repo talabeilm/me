@@ -12,7 +12,7 @@ permalink: /about/
         <p class="lead-text">A photographer passionate about capturing authentic moments and telling stories through imagery.</p>
         <div class="about-cta">
           <a href="#contact" class="btn btn-primary">Get In Touch</a>
-          <a href="{{ '/portfolio/' | relative_url }}" class="btn btn-outline">View My Work</a>
+          <a href="{{ '/projects/' | relative_url }}" class="btn btn-outline">View My Work</a>
         </div>
       </div>
     </div>

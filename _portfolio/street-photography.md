@@ -1,4 +1,5 @@
 ---
+published: false
 title: "Urban Stories"
 category: "Street"
 featured_image: "/assets/images/street-1.jpg"

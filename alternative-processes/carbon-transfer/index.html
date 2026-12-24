@@ -1,0 +1,78 @@
+---
+layout: default
+title: Carbon Transfer
+description: "My approach to carbon transfer with an iron (FAC) sensitiser instead of dichromate: tissue, development, sizing, single and double transfer, findings, and the curve builder I use for digital negatives."
+permalink: /alternative-processes/carbon-transfer/
+---
+
+<section class="process-page">
+  <div class="container">
+    <nav class="breadcrumb"><a href="{{ '/alternative-processes/' | relative_url }}">Alternative Processes</a> / Carbon Transfer</nav>
+    <h1 class="page-title">Carbon Transfer</h1>
+    <p class="page-lead">A carbon print is an image made of pigment held in gelatin. There is no silver in it, so it is about as permanent as a photograph can be. I make mine with an iron-based sensitiser instead of the traditional dichromate.</p>
+
+    <nav class="process-toc">
+      <a href="#how-it-works">How it works</a>
+      <a href="#approach">My approach</a>
+      <a href="#sizing">Sizing</a>
+      <a href="#single-double">Single and double transfer</a>
+      <a href="#findings">Findings</a>
+      <a href="#negatives">Negatives</a>
+    </nav>
+
+    <div class="process-prose">
+      <h2 id="how-it-works">How it works</h2>
+      <p>A sheet of carbon tissue, gelatin loaded with pigment, is made light-sensitive and exposed under a negative. Where light reaches it, the gelatin hardens; where it doesn't, the gelatin stays soluble. The tissue is pressed face down onto a sized support, then washed in warm water. The backing peels away, the soft gelatin washes off, and what stays is a relief of hardened, pigmented gelatin: thick in the shadows, thin in the highlights.</p>
+
+      <h2 id="approach">My approach</h2>
+      <p>Dichromate is the classic sensitiser for carbon, and it is toxic. I use ferric ammonium citrate (FAC) instead: exposure reduces the iron, and a dilute hydrogen peroxide bath then hardens the gelatin where the light fell, in a Fenton-type reaction.</p>
+      <ul>
+        <li><strong>Tissue:</strong> 1000 ml distilled water, 80 g gelatin, 50 g sugar and 30 g Chinese drawing ink, with 188 ml of 5% FAC brought to pH 4 with oxalic acid. The sensitiser goes into the glop before coating, not onto the surface afterwards.</li>
+        <li><strong>Exposure:</strong> UV through the negative, face on. The time depends entirely on the light source, so I find it with a step tablet for each box and tissue batch.</li>
+        <li><strong>Development:</strong> 0.1% hydrogen peroxide in distilled water, then a cold water rinse.</li>
+        <li><strong>Transfer:</strong> mate the tissue to the sized support, let the sandwich rest for at least an hour, then wash out in warm water at about 40 °C.</li>
+        <li><strong>Borders:</strong> masked with red vinyl tape, which leaves a clean unexposed edge to judge paper white against.</li>
+      </ul>
+
+      <h2 id="sizing">Sizing</h2>
+      <p>The final support needs a gelatin surface for the relief to grip, and the sizing turned out to matter as much as the tissue (see <a href="#findings">Findings</a>).</p>
+      <ul>
+        <li><strong>Single transfer:</strong> 3% gelatin with 7–9 ml of matte medium per 100 ml, two coats, the first left to dry fully before the second.</li>
+        <li><strong>Double transfer:</strong> one coat of plain, unhardened gelatin. The soft gelatin has to swell and pull the image off the temporary support, so it must not be hardened.</li>
+        <li><strong>Papers:</strong> 100% cotton watercolour and printmaking papers such as Arches Aquarelle, Hahnemühle Platinum Rag and Fabriano Artistico. Inkjet-coated papers are no good: the image ends up on the coating rather than the size.</li>
+        <li><strong>Earlier:</strong> PVA (Jade 403 diluted 1:9) to reduce staining, before moving to gelatin.</li>
+      </ul>
+
+      <h2 id="single-double">Single and double transfer</h2>
+      <p><strong>Single transfer</strong>, which I use now, puts the tissue straight onto the final paper and develops it there. It is one step, but the image is reversed, so the negative is printed mirrored, and the paper carries everything the wash leaves behind.</p>
+      <p><strong>Double transfer</strong> develops the image on a temporary support first, then moves it to the final paper. The image is flipped twice, so the negative is not mirrored, and the final paper only ever meets the finished relief. Each surface the image moves to must grip it harder than the one it leaves. I'm setting it up with:</p>
+      <ul>
+        <li><strong>Temporary support:</strong> clear polyester film (Grafix Dura-Lar 0.005"). Bare polyester can hold the gelatin too firmly to release, so I'm testing it bare against a very thin albumen sub, about 2% egg white, hardened either with FAC and UV or by coagulating it in isopropyl alcohol.</li>
+        <li><strong>Final paper:</strong> unhardened gelatin size, soaked in cool water until it swells, then mated to the dry relief; when dry, the image should lift off the film onto the paper.</li>
+      </ul>
+
+      <h2 id="findings">Findings</h2>
+      <ul>
+        <li><strong>The grey veil comes from the sizing, not the tissue.</strong> A faint grey over the paper white, with a fine speckle, sat in the clear borders too. Treating it as part of the tissue's response made the curves wrong, so I now measure it from the unexposed border and remove it from calibration data instead of building it into the negatives.</li>
+        <li><strong>Exposure and development are linked.</strong> A longer exposure needs a longer development, and the two have to be calibrated together.</li>
+        <li><strong>Exposure moves the black, not the range.</strong> Changing exposure shifts the darkest tone up or down; the step from black to paper white stays narrow and steep whatever the time. That steep stretch is where the negative has to place its tones carefully.</li>
+        <li><strong>Gentle development works best with this sensitiser.</strong> I tried stronger peroxide and short times; 0.1% gave the most controllable result.</li>
+        <li><strong>The tissue's black is the limit in the shadows.</strong> The deepest black the tissue can make is well short of the original's blacks, and no negative can push past it. Only more pigment, or a more neutral black, can.</li>
+        <li><strong>Hot washes damage the relief.</strong> One tissue batch lifted and reticulated at 45 °C; around 40 °C has been safe.</li>
+        <li><strong>Charts from different UV sources aren't interchangeable.</strong> Each light source needs its own calibration.</li>
+      </ul>
+
+      <h2 id="negatives">Negatives</h2>
+      <p>Carbon tissue only responds over a narrow range of negative density, and every tissue batch, exposure and paper changes that range, so the negative has to be built for the exact tissue in use. I print digital negatives on film with an Epson 3880 through QuadToneRIP, using its three grey inks, and I wrote a tool to calibrate them: it builds a three-ink curve from flatbed scans of my own prints, linearises it, and then makes tone-matched negatives with a simulation of the print.</p>
+      <p>The series <a href="{{ '/portfolio/this-grief-hangs-heavy-like-a-shroud/' | relative_url }}">This Grief Hangs Heavy Like A Shroud</a> is printed in carbon transfer.</p>
+    </div>
+
+    <div class="process-cards">
+      <a class="process-card" href="{{ '/alternative-processes/carbon-transfer/curve-builder/' | relative_url }}">
+        <h3>Curve Builder</h3>
+        <p>Three-ink QuadToneRIP curves and tone-matched negatives for carbon transfer, from flatbed scans of your own prints.</p>
+        <span class="card-more">Open the tool &rarr;</span>
+      </a>
+    </div>
+  </div>
+</section>

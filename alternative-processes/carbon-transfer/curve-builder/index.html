@@ -122,7 +122,7 @@ redirect_from:
 
 <section class="qtp-step" id="s2"><div class="container">
 <h2>2 · Read the calibration scan</h2>
-<p class="lead">Drop the scan here. The strips are found automatically, whichever way the scan is mirrored or rotated, and the sizing veil is removed using the unexposed tape border as paper white. Click the tape border on the preview to set paper white by hand.</p>
+<p class="lead">Drop the scan here. The target is found from its 13 end squares, whichever way the scan is mirrored or rotated, and even if the frame lines came out wavy. The paper inside those squares is used as paper white, so any veil under the tissue is removed. Click clean paper on the preview to set paper white by hand.</p>
 <div class="drop" id="drop2"><input type="file" id="scan2" accept="image/*,.tif,.tiff"> <div>or drop the scan file here</div></div>
 <p class="status" id="st2"></p>
 <div class="grid2">
@@ -475,7 +475,90 @@ const QTP = (() => {
     const right = side(xr + sq0 * pw, xr + sq1 * pw), left = side(xl - sq1 * pw, xl - sq0 * pw);
     return { box: [xl, yt, xr, yb], values: vals, flip: left > right, xc: (xl + xr) / 2, yc: (yt + yb) / 2, length: xr - xl, n };
   }
+  // Calibration geometry in target pixels: patch centres and end-square centres.
+  function calibGeometry() {
+    const m = Math.trunc(0.6 * DPI), rowh = Math.trunc((PH + 2 * LINE_OFF + 2 * LINE_T + 0.32) * DPI);
+    const colw = Math.trunc((N_L * PW + 0.08 + SQ + 0.45) * DPI);
+    const pw = Math.trunc(PW * DPI), ph = Math.trunc(PH * DPI), sq = Math.trunc(SQ * DPI);
+    return calibLayout().map(s => {
+      const x0 = m + s.col * colw, y0 = m + Math.trunc(0.1 * DPI) + s.row * rowh;
+      const sx = x0 + s.n * pw + Math.trunc(0.08 * DPI), sy = y0 + Math.trunc((ph - sq) / 2);
+      return { s, patches: Array.from({ length: s.n }, (_, j) => [x0 + (j + 0.5) * pw, y0 + ph / 2]), square: [sx + sq / 2, sy + sq / 2], pw, ph, sq };
+    });
+  }
+  // Bright, square, isolated blobs inside the dark image area: the end squares.
+  function findSquares(L, w, h) {
+    const s = gaussBlur(L, w, h, 1.0);
+    const blk = percentileSample(s, 5), pap = percentileSample(s, 99), thr = blk + 0.45 * (pap - blk), ringMax = blk + 0.3 * (pap - blk);
+    const bw = new Uint8Array(w * h); for (let i = 0; i < w * h; i++) bw[i] = s[i] > thr ? 1 : 0;
+    const out = [];
+    for (const [x0, y0, bw_, bh, area] of components(bw, w, h)) {
+      if (bw_ < 6 || bh < 6 || bw_ / bh < 0.55 || bw_ / bh > 1.8 || area < 0.6 * bw_ * bh || bw_ > w / 8) continue;
+      const size = Math.sqrt(area), cx = x0 + bw_ / 2, cy = y0 + bh / 2, pad = Math.max(3, Math.round(0.2 * size));
+      const X0 = x0 - pad, X1 = x0 + bw_ + pad, Y0 = y0 - pad, Y1 = y0 + bh + pad;
+      if (X0 < 0 || Y0 < 0 || X1 >= w || Y1 >= h) continue;
+      const ring = [];
+      for (let x = X0; x < X1; x++) for (let t = 0; t < 3; t++) { ring.push(L[(Y0 + t) * w + x], L[(Y1 - 1 - t) * w + x]); }
+      for (let y = Y0; y < Y1; y++) for (let t = 0; t < 3; t++) { ring.push(L[y * w + X0 + t], L[y * w + X1 - 1 - t]); }
+      if (median(ring) < ringMax) out.push({ x: cx, y: cy, size });
+    }
+    return out;
+  }
+  function fitAffine(src, dst) { // least squares [x y 1] M = [x' y']
+    const A = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], bx = [0, 0, 0], by = [0, 0, 0];
+    src.forEach(([x, y], i) => { const v = [x, y, 1]; for (let a = 0; a < 3; a++) { for (let b = 0; b < 3; b++) A[a][b] += v[a] * v[b]; bx[a] += v[a] * dst[i][0]; by[a] += v[a] * dst[i][1]; } });
+    const solve = (M, b) => { const m = M.map((r, i) => [...r, b[i]]);
+      for (let c = 0; c < 3; c++) { let p = c; for (let r = c + 1; r < 3; r++) if (Math.abs(m[r][c]) > Math.abs(m[p][c])) p = r; [m[c], m[p]] = [m[p], m[c]];
+        for (let r = 0; r < 3; r++) if (r !== c) { const f = m[r][c] / m[c][c]; for (let k = c; k < 4; k++) m[r][k] -= f * m[c][k]; } }
+      return m.map((r, i) => r[3] / r[i]); };
+    const a = solve(A, bx), b = solve(A, by);
+    return (x, y) => [a[0] * x + a[1] * y + a[2], b[0] * x + b[1] * y + b[2]];
+  }
+  // Register the 13 target squares to squares found in the scan (any rotation/mirror), robust to extras.
+  function measureBySquares(L, w, h, whiteOverride) {
+    const geo = calibGeometry(), T = geo.map(g => g.square), sqT = geo[0].sq;
+    const found = findSquares(L, w, h); if (found.length < 13) return null;
+    const S = found.map(f => [f.x, f.y]);
+    let best = null;
+    for (let i = 0; i < T.length; i++) for (let j = 0; j < T.length; j++) { if (i === j) continue;
+      const tdx = T[j][0] - T[i][0], tdy = T[j][1] - T[i][1], tl = Math.hypot(tdx, tdy); if (tl < 3 * sqT) continue;
+      for (let k = 0; k < S.length; k++) for (let l = 0; l < S.length; l++) { if (k === l) continue;
+        const sdx = S[l][0] - S[k][0], sdy = S[l][1] - S[k][1], sc = Math.hypot(sdx, sdy) / tl;
+        const fs = found[k].size / sqT; if (sc < 0.6 * fs || sc > 1.6 * fs) continue;
+        for (const mir of [1, -1]) {
+          const ang = Math.atan2(sdy, sdx) - Math.atan2(mir * tdy, tdx);
+          const c = Math.cos(ang) * sc, sn = Math.sin(ang) * sc, tol = 0.35 * sqT * sc;
+          const f = (x, y) => { const X = x - T[i][0], Y = mir * (y - T[i][1]); return [S[k][0] + c * X - sn * Y, S[k][1] + sn * X + c * Y]; };
+          let inl = 0, err = 0; const match = [];
+          for (const [x, y] of T) { const p = f(x, y); let bd = Infinity, bi = -1;
+            S.forEach((q, qi) => { const d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d < bd) { bd = d; bi = qi; } });
+            if (bd < tol) { inl++; err += bd; match.push(bi); } else match.push(-1); }
+          if (!best || inl > best.inl || (inl === best.inl && err < best.err)) best = { inl, err, match, sc, mir };
+        } } }
+    if (!best || best.inl < 13) return null;
+    const M = fitAffine(T, best.match.map(qi => S[qi])), sc = best.sc;
+    let white, wsrc;
+    if (whiteOverride != null) { white = whiteOverride; wsrc = "picked by you"; }
+    else { const r = Math.max(2, Math.round(0.25 * sqT * sc));
+      white = median(best.match.map(qi => regionMedian(L, w, Math.round(S[qi][0] - r), Math.round(S[qi][0] + r), Math.round(S[qi][1] - r), Math.round(S[qi][1] + r))));
+      wsrc = "the end squares (paper under the tissue)";
+      const bare = percentileSample(gaussBlur(L, w, h, 4), 99.7);
+      if (bare - white > 6) wsrc += `; bare paper reads ${bare.toFixed(1)}. If the end squares look grey rather than stained, the exposure is too long for the negative: shorten it, or click bare paper to use it as white`; }
+    const samples = [], strips = [];
+    for (const g of geo) {
+      const half = Math.max(2, Math.round(Math.min(0.22 * g.pw, 0.25 * g.ph) * sc)), vals = [];
+      for (const [x, y] of g.patches) { const [cx, cy] = M(x, y);
+        const x0 = Math.round(cx - half), x1 = Math.round(cx + half), y0 = Math.round(cy - half), y1 = Math.round(cy + half);
+        if (x0 < 0 || y0 < 0 || x1 > w || y1 > h) return null;
+        vals.push(regionMedian(L, w, x0, x1, y0, y1)); samples.push([x0, y0, x1, y1]); }
+      strips.push({ ink: g.s.ink, base: g.s.base, amounts: linspace(0, 100, g.s.n), values_raw: vals, values: vals.map(v => removeVeil(v, white)) });
+    }
+    return { kind: "calib", white_L: white, white_from: wsrc, rotated: false, mirrored: best.mir < 0, upside_down: false,
+      orientation_votes: "13 of 13 end squares matched", method: "squares",
+      geometry: { samples, squares: best.match.map(qi => S[qi]) }, strips };
+  }
   function measure(L, w, h, kind, whiteOverride = null) {
+    if (kind === "calib") { const r = measureBySquares(L, w, h, whiteOverride); if (r) return r; }
     let best = null;
     for (const rot of [0, 1]) {
       const img = rot ? rot90cw(L, w, h) : L, iw = rot ? h : w, ih = rot ? w : h;
@@ -733,7 +816,7 @@ const QTP = (() => {
     return { byTone, byPlace };
   }
 
-  return { profileTarget, measureProfile, makeProfile, profileLuts, makeNegative, simulate, negative16, compare, gaussBlur, DPI, PW, PH, N_K, N_L, BASES, DEFAULT_CHANNELS, rgbaToL, measure, build, linearize, calibQuad, calibTarget, checkTarget, tiff16, quadText, parseQuad, fsat, linspace, pava, strict, pchip };
+  return { findSquares, profileTarget, measureProfile, makeProfile, profileLuts, makeNegative, simulate, negative16, compare, gaussBlur, DPI, PW, PH, N_K, N_L, BASES, DEFAULT_CHANNELS, rgbaToL, measure, build, linearize, calibQuad, calibTarget, checkTarget, tiff16, quadText, parseQuad, fsat, linspace, pava, strict, pchip };
 })();
 if (typeof module !== "undefined") module.exports = QTP;
 
@@ -863,13 +946,21 @@ function drawFound(cv, scan, m) {
   const dpr = window.devicePixelRatio || 1; cv.width = W * dpr; cv.height = H * dpr; const g = cv.getContext("2d"); g.scale(dpr, dpr);
   g.drawImage(scan.canvas, 0, 0, W, H);
   if (!m) return;
-  const geo = m.geometry, map = (X, Y) => geo.rot ? [Y, scan.H - 1 - X] : [X, Y];
+  const geo = m.geometry;
+  if (geo.samples) {
+    g.strokeStyle = "#34c759"; g.lineWidth = 1;
+    for (const [x0, y0, x1, y1] of geo.samples) g.strokeRect(x0 * s, y0 * s, (x1 - x0) * s, (y1 - y0) * s);
+    g.strokeStyle = "#ff3b30"; g.lineWidth = 2;
+    for (const [x, y] of geo.squares) { g.beginPath(); g.arc(x * s, y * s, 6, 0, 2 * Math.PI); g.stroke(); }
+  } else {
+  const map = (X, Y) => geo.rot ? [Y, scan.H - 1 - X] : [X, Y];
   for (const r of geo.reads) {
     const [x0, y0, x1, y1] = r.box, pw = (x1 - x0) / r.n;
     const box = (a, b, c, d, col, lw) => { const p = [map(a, b), map(c, d)]; const xa = Math.min(p[0][0], p[1][0]) * s, ya = Math.min(p[0][1], p[1][1]) * s;
       g.strokeStyle = col; g.lineWidth = lw; g.strokeRect(xa, ya, Math.abs(p[1][0] - p[0][0]) * s, Math.abs(p[1][1] - p[0][1]) * s); };
     box(x0, y0, x1, y1, "#ff3b30", 2);
     for (let i = 0; i < r.n; i++) box(x0 + (i + .25) * pw, y0 + .3 * (y1 - y0), x0 + (i + .75) * pw, y0 + .7 * (y1 - y0), "#34c759", 1);
+  }
   }
   cv.onclick = ev => {
     const rc = cv.getBoundingClientRect(), x = Math.round((ev.clientX - rc.left) / s), y = Math.round((ev.clientY - rc.top) / s), a = [];
